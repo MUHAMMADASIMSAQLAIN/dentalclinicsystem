@@ -399,7 +399,15 @@ module.exports = `<!DOCTYPE html>
         .section-title { font-size: clamp(1.85rem, 3.2vw, 2.55rem); margin-bottom: 10px; }
         .section-sub { color: var(--ink-soft); font-size: 0.98rem; }
         .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 26px; }
-        #dentists-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+        #dentists-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+        .dentist-card { display: flex; flex-direction: column; height: 100%; padding: 24px 20px; }
+        .dentist-card .dentist-btn { margin-top: auto !important; }
+        @media (max-width: 1079px) {
+            #dentists-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 640px) {
+            #dentists-grid { grid-template-columns: 1fr; }
+        }
 
         /* Service Cards */
         .service-card { display: flex; flex-direction: column; }
@@ -1569,17 +1577,18 @@ module.exports = `<!DOCTYPE html>
                     dentistsCache = dRes.data;
                     document.getElementById('dentists-grid').innerHTML = dentistsCache.length ? dentistsCache.map(d => {
                         const img = resolveDentistImage(d);
-                        return \`<div class="card-3d" style="text-align:center;">
+                        return \`<div class="card-3d dentist-card" style="text-align:center;">
                             <div class="dentist-avatar">
                                 \${img ? \`<img src="\${escapeHtml(img)}" alt="\${escapeHtml(d.name)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'">\`
                                       : \`<i data-lucide="user" style="width:46px;height:46px;"></i>\`}
                             </div>
-                            <h3 style="font-size:1.15rem;">\${escapeHtml(d.name)}</h3>
+                            <h3 style="font-size:1.12rem;">\${escapeHtml(d.name)}</h3>
                             <span class="specialty-pill">\${escapeHtml(d.specialty)}</span>
-                            \${d.qualifications ? \`<p style="font-size:0.86rem;font-weight:600;color:var(--ink-soft);">\${escapeHtml(d.qualifications)}</p>\` : ''}
-                            \${d.experience ? \`<p style="font-size:0.84rem;color:var(--ink-soft);">\${escapeHtml(d.experience)}</p>\` : ''}
-                            \${d.description ? \`<p style="font-size:0.88rem;color:var(--ink-soft);margin-top:8px;">\${escapeHtml(d.description)}</p>\` : ''}
-                            <button type="button" class="btn btn-secondary btn-sm" style="margin-top:14px;width:100%;" onclick="openBooking(null,'\${escapeHtml(d._id)}')">Book With Specialist</button>
+                            \${d.qualifications ? \`<p style="font-size:0.84rem;font-weight:600;color:var(--ink-soft);">\${escapeHtml(d.qualifications)}</p>\` : ''}
+                            \${d.experience ? \`<p style="font-size:0.82rem;color:var(--ink-soft);">\${escapeHtml(d.experience)}</p>\` : ''}
+                            \${d.description ? \`<p style="font-size:0.86rem;color:var(--ink-soft);margin-top:8px;">\${escapeHtml(d.description)}</p>\` : ''}
+                            <div style="height:16px;"></div>
+                            <button type="button" class="btn btn-secondary btn-sm dentist-btn" style="width:100%;" onclick="openBooking(null,'\${escapeHtml(d._id)}')">Book With Specialist</button>
                         </div>\`;
                     }).join('') : '<div class="card-3d"><p>No specialists available right now.</p></div>';
 
