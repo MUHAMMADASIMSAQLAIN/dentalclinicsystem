@@ -135,7 +135,7 @@ app.post('/api/chat', async (req, res) => {
     else if (/service|price|cost|fee|premium|treatment/.test(message)) reply = services.length ? 'Our available services: ' + services.map(x => x.name + ' (PKR ' + Number(x.price || 0).toLocaleString('en-PK') + ')').join('; ') + '. Please consult a dentist about treatment suitability.' : 'Please contact the clinic for current service information.';
     else if (/specialist|dentist|doctor/.test(message)) reply = dentists.length ? 'Our specialists: ' + dentists.map(x => x.name + (x.specialty ? ' - ' + x.specialty : '')).join('; ') + '.' : 'Please contact the clinic for specialist information.';
     else if (/book|appointment|schedule/.test(message)) reply = 'Use the Book Appointment button on this website to request an appointment. It is not confirmed until the clinic confirms it.';
-    else if (/pain|diagnos|medicine|medication|emergency|bleed|swollen/.test(message)) reply = 'I cannot diagnose symptoms or recommend medicines. Contact a qualified dentist. For severe swelling, uncontrolled bleeding, or difficulty breathing or swallowing, seek urgent medical care.';
+    else if (/pain|diagnos|medicine|medication|emergency|bleed|swollen|swelling|swell/.test(message)) reply = 'I cannot diagnose symptoms or recommend medicines. Contact a qualified dentist. For severe swelling, uncontrolled bleeding, or difficulty breathing or swallowing, seek urgent medical care.';
     res.json({ success: true, reply });
   } catch (e) { res.status(500).json({ success: false, message: 'Chat is temporarily unavailable.' }); }
 });
