@@ -329,22 +329,49 @@ app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ success: true })
 app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
     try {
         const db = await connectDB();
-        const [total, pending, confirmed, completed, cancelled, patients] = await Promise.all([
+        const [total, pending, confirmed, completed, cancelled, patients, totalMessages, unreadMessages, apptsForRev, recentAppointments] = await Promise.all([
             db.collection('appointments').countDocuments(),
             db.collection('appointments').countDocuments({ status: 'pending' }),
             db.collection('appointments').countDocuments({ status: 'confirmed' }),
             db.collection('appointments').countDocuments({ status: 'completed' }),
             db.collection('appointments').countDocuments({ status: 'cancelled' }),
-            db.collection('patients').countDocuments()
+            db.collection('patients').countDocuments(),
+            db.collection('contactMessages').countDocuments(),
+            db.collection('contactMessages').countDocuments({ status: 'unread' }),
+            db.collection('appointments').find({}, { projection: { priceSnapshot: 1, status: 1 } }).toArray(),
+            db.collection('appointments').find().sort({ createdAt: -1 }).limit(6).toArray()
         ]);
-        res.json({ success: true, data: { totalAppointments: total, pending, confirmed, completed, cancelled, totalPatients: patients } });
+        let confirmedRevenue = 0;
+        let pendingRevenue = 0;
+        for (const a of apptsForRev) {
+            const p = Number(a.priceSnapshot || 0);
+            if (!Number.isFinite(p)) continue;
+            if (a.status === 'confirmed' || a.status === 'completed') confirmedRevenue += p;
+            else if (a.status === 'pending') pendingRevenue += p;
+        }
+        res.json({
+            success: true,
+            data: {
+                totalAppointments: total,
+                pending,
+                confirmed,
+                completed,
+                cancelled,
+                totalPatients: patients,
+                totalMessages,
+                unreadMessages,
+                confirmedRevenue,
+                pendingRevenue,
+                recentAppointments
+            }
+        });
     } catch (e) { res.status(500).json({ success: false }); }
 });
 
 app.get('/api/admin/appointments', requireAdmin, async (req, res) => {
     try {
         const db = await connectDB();
-        const appts = await db.collection('appointments').find().sort({ startTime: -1 }).limit(50).toArray();
+        const appts = await db.collection('appointments').find().sort({ startTime: -1 }).limit(200).toArray();
         res.json({ success: true, data: appts });
     } catch (e) { res.status(500).json({ success: false }); }
 });
@@ -360,8 +387,71 @@ app.patch('/api/admin/appointments/:id/status', requireAdmin, async (req, res) =
     } catch (e) { res.status(500).json({ success: false }); }
 });
 
+app.delete('/api/admin/appointments/:id', requireAdmin, async (req, res) => {
+    try {
+        if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid appointment ID.' });
+        const db = await connectDB();
+        const r = await db.collection('appointments').deleteOne({ _id: new ObjectId(req.params.id) });
+        res.json({ success: r.deletedCount === 1 });
+    } catch (e) { res.status(500).json({ success: false, message: 'Could not delete appointment.' }); }
+});
+
 app.get('/api/admin/patients', requireAdmin, async (req, res) => {
-    try { const db = await connectDB(); const p = await db.collection('patients').find().sort({createdAt: -1}).limit(50).toArray(); res.json({ success: true, data: p }); } catch(e) { res.status(500).json({success:false}); }
+    try { const db = await connectDB(); const p = await db.collection('patients').find().sort({createdAt: -1}).limit(200).toArray(); res.json({ success: true, data: p }); } catch(e) { res.status(500).json({success:false}); }
+});
+
+app.patch('/api/admin/patients/:id', requireAdmin, async (req, res) => {
+    try {
+        if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid patient ID.' });
+        const b = req.body || {};
+        const allowedStages = ['lead', 'active', 'vip', 'inactive'];
+        const updates = { updatedAt: new Date() };
+        if (b.stage !== undefined) {
+            if (!allowedStages.includes(b.stage)) return res.status(400).json({ success: false, message: 'Invalid CRM stage.' });
+            updates.stage = b.stage;
+        }
+        if (b.followUpDate !== undefined) updates.followUpDate = String(b.followUpDate || '').trim().slice(0, 20);
+        if (b.notes !== undefined) updates.notes = String(b.notes || '').trim().slice(0, 1200);
+        const db = await connectDB();
+        const r = await db.collection('patients').updateOne({ _id: new ObjectId(req.params.id) }, { $set: updates });
+        if (!r.matchedCount) return res.status(404).json({ success: false, message: 'Patient not found.' });
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ success: false, message: 'Could not update patient CRM record.' }); }
+});
+
+app.get('/api/admin/messages', requireAdmin, async (req, res) => {
+    try {
+        const db = await connectDB();
+        const list = await db.collection('contactMessages').find().sort({ createdAt: -1 }).limit(150).toArray();
+        res.json({ success: true, data: list });
+    } catch (e) { res.status(500).json({ success: false, message: 'Could not load inquiries.' }); }
+});
+
+app.patch('/api/admin/messages/:id', requireAdmin, async (req, res) => {
+    try {
+        if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid inquiry ID.' });
+        const b = req.body || {};
+        const allowed = ['unread', 'contacted', 'resolved'];
+        const updates = { updatedAt: new Date() };
+        if (b.status !== undefined) {
+            if (!allowed.includes(b.status)) return res.status(400).json({ success: false, message: 'Invalid status.' });
+            updates.status = b.status;
+        }
+        if (b.notes !== undefined) updates.notes = String(b.notes || '').trim().slice(0, 1000);
+        const db = await connectDB();
+        const r = await db.collection('contactMessages').updateOne({ _id: new ObjectId(req.params.id) }, { $set: updates });
+        if (!r.matchedCount) return res.status(404).json({ success: false, message: 'Inquiry not found.' });
+        res.json({ success: true });
+    } catch (e) { res.status(500).json({ success: false, message: 'Could not update inquiry.' }); }
+});
+
+app.delete('/api/admin/messages/:id', requireAdmin, async (req, res) => {
+    try {
+        if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid inquiry ID.' });
+        const db = await connectDB();
+        const r = await db.collection('contactMessages').deleteOne({ _id: new ObjectId(req.params.id) });
+        res.json({ success: r.deletedCount === 1 });
+    } catch (e) { res.status(500).json({ success: false, message: 'Could not delete inquiry.' }); }
 });
 
 // ==========================================
