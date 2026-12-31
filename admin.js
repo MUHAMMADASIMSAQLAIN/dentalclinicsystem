@@ -357,6 +357,49 @@ module.exports = `<!DOCTYPE html>
         .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.8); }
         .banner-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 
+        /* Executive Filter Strip */
+        .filter-strip {
+            background: rgba(14, 12, 10, 0.85);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            padding: 14px 18px;
+            margin-bottom: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .filter-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .filter-select {
+            padding: 8px 12px;
+            margin: 0;
+            width: auto;
+            min-width: 148px;
+            font-size: 0.76rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid var(--line-soft);
+            color: var(--ivory);
+            outline: none;
+            cursor: pointer;
+        }
+        .filter-select:focus { border-color: var(--gold); }
+        .filter-select option { background: #12100E; color: var(--ivory); }
+        .filter-date {
+            padding: 7px 11px;
+            margin: 0;
+            width: auto;
+            font-size: 0.74rem;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid var(--line-soft);
+            color: var(--ivory);
+            color-scheme: dark;
+            outline: none;
+        }
+        .filter-date:focus { border-color: var(--gold); }
+
         /* Topic progress bars & follow-up list */
         .topic-row { margin-bottom: 13px; }
         .topic-row:last-child { margin-bottom: 0; }
@@ -687,8 +730,27 @@ module.exports = `<!DOCTYPE html>
                         <p id="dash-subtitle">Executive overview of bookings, patient pipeline, revenue trend, and inquiries.</p>
                     </div>
                     <div class="banner-actions">
-                        <button type="button" class="btn btn-gold btn-xs" id="seed-demo-btn"><i data-lucide="database" class="ico-sm"></i> Load 40 Demo Clients</button>
-                        <button type="button" class="btn btn-danger btn-xs hidden" id="clear-demo-btn"><i data-lucide="trash-2" class="ico-sm"></i> Clear Demo Data</button>
+                        <button type="button" class="btn btn-outline btn-xs" onclick="goView('messages')"><i data-lucide="inbox" class="ico-sm"></i> Inquiries</button>
+                        <button type="button" class="btn btn-gold btn-xs" onclick="goView('appts')"><i data-lucide="calendar-clock" class="ico-sm"></i> Appointments</button>
+                    </div>
+                </div>
+
+                <div class="filter-strip" aria-label="Overview filters">
+                    <div class="filter-pills" id="dash-range-pills">
+                        <button type="button" class="pill active" data-range="all">All Time</button>
+                        <button type="button" class="pill" data-range="30d">30 Days</button>
+                        <button type="button" class="pill" data-range="90d">90 Days</button>
+                        <button type="button" class="pill" data-range="6m">6 Months</button>
+                        <button type="button" class="pill" data-range="year">This Year</button>
+                    </div>
+                    <div class="filter-group">
+                        <select class="filter-select" id="dash-dentist-filter" aria-label="Filter by specialist">
+                            <option value="">All Specialists</option>
+                        </select>
+                        <select class="filter-select" id="dash-service-filter" aria-label="Filter by treatment">
+                            <option value="">All Treatments</option>
+                        </select>
+                        <button type="button" class="btn btn-outline btn-xs" id="dash-reset-filters"><i data-lucide="rotate-ccw" class="ico-sm"></i> Reset</button>
                     </div>
                 </div>
 
@@ -745,6 +807,23 @@ module.exports = `<!DOCTYPE html>
 
             <!-- 2. CRM PIPELINE (KANBAN) -->
             <section id="pipeline" class="view hidden">
+                <div class="filter-strip" aria-label="CRM pipeline filters">
+                    <div class="search-wrap" style="max-width:290px;">
+                        <i data-lucide="search" class="ico-sm"></i>
+                        <input type="text" class="lux-input" id="kanban-search" placeholder="Search ref, patient, or phone...">
+                    </div>
+                    <div class="filter-group">
+                        <select class="filter-select" id="kanban-dentist-filter" aria-label="Filter pipeline by specialist"><option value="">All Specialists</option></select>
+                        <select class="filter-select" id="kanban-service-filter" aria-label="Filter pipeline by treatment"><option value="">All Treatments</option></select>
+                        <select class="filter-select" id="kanban-time-filter" aria-label="Filter pipeline by timeframe">
+                            <option value="all">All Dates</option>
+                            <option value="today">Today</option>
+                            <option value="upcoming">Upcoming</option>
+                            <option value="past">Past</option>
+                        </select>
+                        <button type="button" class="btn btn-outline btn-xs" id="kanban-reset-filters"><i data-lucide="rotate-ccw" class="ico-sm"></i> Reset</button>
+                    </div>
+                </div>
                 <div class="kanban-grid" id="kanban-board">
                     <div class="empty-state">Loading pipeline...</div>
                 </div>
@@ -766,6 +845,13 @@ module.exports = `<!DOCTYPE html>
                             <button type="button" class="pill" data-filter="cancelled">Cancelled</button>
                         </div>
                         <button type="button" class="btn btn-outline btn-xs" id="export-appts-btn"><i data-lucide="download" class="ico-sm"></i> Export CSV</button>
+                    </div>
+                    <div class="filter-group" style="margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid var(--line-soft);">
+                        <select class="filter-select" id="appt-dentist-filter" aria-label="Filter appointments by specialist"><option value="">All Specialists</option></select>
+                        <select class="filter-select" id="appt-service-filter" aria-label="Filter appointments by treatment"><option value="">All Treatments</option></select>
+                        <input type="date" class="filter-date" id="appt-from" aria-label="From date" title="From date">
+                        <input type="date" class="filter-date" id="appt-to" aria-label="To date" title="To date">
+                        <button type="button" class="btn btn-outline btn-xs" id="appt-reset-filters"><i data-lucide="rotate-ccw" class="ico-sm"></i> Reset</button>
                     </div>
                     <div class="table-wrap">
                         <table>
@@ -791,6 +877,13 @@ module.exports = `<!DOCTYPE html>
                             <button type="button" class="pill" data-filter="vip">VIP</button>
                             <button type="button" class="pill" data-filter="inactive">Inactive</button>
                         </div>
+                        <select class="filter-select" id="patient-followup-filter" aria-label="Filter patients by follow-up">
+                            <option value="all">All Follow-Ups</option>
+                            <option value="due">Due / Overdue</option>
+                            <option value="upcoming">Upcoming</option>
+                            <option value="none">No Follow-Up</option>
+                        </select>
+                        <button type="button" class="btn btn-outline btn-xs" id="patient-reset-filters"><i data-lucide="rotate-ccw" class="ico-sm"></i> Reset</button>
                     </div>
                     <div class="table-wrap">
                         <table>
@@ -815,6 +908,8 @@ module.exports = `<!DOCTYPE html>
                             <button type="button" class="pill" data-filter="contacted">Contacted</button>
                             <button type="button" class="pill" data-filter="resolved">Resolved</button>
                         </div>
+                        <select class="filter-select" id="msg-topic-filter" aria-label="Filter inquiries by topic"><option value="">All Topics</option></select>
+                        <button type="button" class="btn btn-outline btn-xs" id="msg-reset-filters"><i data-lucide="rotate-ccw" class="ico-sm"></i> Reset</button>
                     </div>
                     <div class="table-wrap">
                         <table>
@@ -985,7 +1080,19 @@ module.exports = `<!DOCTYPE html>
         let apptFilter = 'all';
         let patientFilter = 'all';
         let msgFilter = 'all';
+        let dashRange = 'all';
+        let dashDentist = '';
+        let dashService = '';
         let activeView = 'dash';
+
+        const populateSelect = (id, values, allLabel, currentVal) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const opts = ['<option value="">' + safeText(allLabel) + '</option>']
+                .concat(values.map(v => '<option value="' + safeText(v) + '">' + safeText(v) + '</option>'));
+            el.innerHTML = opts.join('');
+            if (currentVal && values.includes(currentVal)) el.value = currentVal;
+        };
 
         // Mobile sidebar
         const sidebar = document.getElementById('sidebar');
@@ -1058,9 +1165,16 @@ module.exports = `<!DOCTYPE html>
             const check = await api('/api/admin/me');
             if (!check?.success) return;
             document.getElementById('login-screen').classList.add('hidden');
-            const stats = await api('/api/admin/dashboard');
+            const qs = new URLSearchParams({ range: dashRange });
+            if (dashDentist) qs.set('dentist', dashDentist);
+            if (dashService) qs.set('service', dashService);
+            const stats = await api('/api/admin/dashboard?' + qs.toString());
             if (!stats?.success) return;
             const s = stats.data;
+            if (s.filterOptions) {
+                populateSelect('dash-dentist-filter', s.filterOptions.dentists || [], 'All Specialists', dashDentist);
+                populateSelect('dash-service-filter', s.filterOptions.services || [], 'All Treatments', dashService);
+            }
             const unreadBadge = document.getElementById('unread-badge');
             if (s.unreadMessages > 0) {
                 unreadBadge.textContent = s.unreadMessages;
@@ -1107,22 +1221,12 @@ module.exports = `<!DOCTYPE html>
                 </tr>
             \`).join('') || '<tr><td colspan="6" class="empty-state">No bookings yet.</td></tr>';
 
-            // Banner greeting + conversion stats + demo toggle button
+            // Banner greeting + conversion stats
             const hr = new Date().getHours();
             const gWord = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
             document.getElementById('dash-greeting').textContent = gWord + ', SmileCraft Atelier';
             document.getElementById('banner-conv').textContent = 'Conversion: ' + (s.conversionRate ?? 0) + '%';
             document.getElementById('banner-avg').textContent = 'Avg. Value: PKR ' + Number(s.avgTicket || 0).toLocaleString('en-PK');
-            const seedBtn = document.getElementById('seed-demo-btn');
-            const clearBtn = document.getElementById('clear-demo-btn');
-            if ((s.demoCount || 0) > 0) {
-                seedBtn.classList.add('hidden');
-                clearBtn.classList.remove('hidden');
-                clearBtn.innerHTML = '<i data-lucide="trash-2" class="ico-sm"></i> Clear ' + s.demoCount + ' Demo Clients';
-            } else {
-                seedBtn.classList.remove('hidden');
-                clearBtn.classList.add('hidden');
-            }
 
             // Topics breakdown
             const topics = s.queryTopics || [];
@@ -1132,7 +1236,7 @@ module.exports = `<!DOCTYPE html>
                     <div class="topic-meta"><strong>\${safeText(t.topic)}</strong><span class="tabular">\${t.count} queries</span></div>
                     <div class="topic-track"><div class="topic-fill" style="width:\${Math.round((t.count / maxT) * 100)}%;"></div></div>
                 </div>
-            \`).join('') : '<div class="empty-state">Click "Load 40 Demo Clients" to populate query topics.</div>';
+            \`).join('') : '<div class="empty-state">No client inquiries in this filter range.</div>';
 
             // Upcoming follow-ups
             const fups = s.followUpsDue || [];
@@ -1243,25 +1347,23 @@ module.exports = `<!DOCTYPE html>
             if (window.lucide) lucide.createIcons();
         }
 
-        // Seed / Clear 40 demo clients
-        document.getElementById('seed-demo-btn').onclick = async () => {
-            const btn = document.getElementById('seed-demo-btn');
-            btn.disabled = true; btn.textContent = 'Loading 40 clients...';
-            try {
-                const r = await api('/api/admin/seed-demo', { method: 'POST' });
-                showToast(r?.message || 'Demo data loaded');
-                await initDash();
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i data-lucide="database" class="ico-sm"></i> Load 40 Demo Clients';
-                if (window.lucide) lucide.createIcons();
-            }
-        };
-        document.getElementById('clear-demo-btn').onclick = async () => {
-            if (!confirm('Remove all sample demo clients, bookings, and inquiries? Real data stays untouched.')) return;
-            const r = await api('/api/admin/seed-demo', { method: 'DELETE' });
-            showToast(r?.message || 'Demo data cleared');
-            await initDash();
+        // Dashboard Overview Filter Bindings
+        document.querySelectorAll('#dash-range-pills .pill').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('#dash-range-pills .pill').forEach(p => p.classList.remove('active'));
+                btn.classList.add('active');
+                dashRange = btn.dataset.range;
+                initDash();
+            };
+        });
+        document.getElementById('dash-dentist-filter').onchange = e => { dashDentist = e.target.value; initDash(); };
+        document.getElementById('dash-service-filter').onchange = e => { dashService = e.target.value; initDash(); };
+        document.getElementById('dash-reset-filters').onclick = () => {
+            dashRange = 'all'; dashDentist = ''; dashService = '';
+            document.querySelectorAll('#dash-range-pills .pill').forEach(p => p.classList.toggle('active', p.dataset.range === 'all'));
+            document.getElementById('dash-dentist-filter').value = '';
+            document.getElementById('dash-service-filter').value = '';
+            initDash();
         };
 
         // 2 & 3. Appointments + CRM Kanban Pipeline
@@ -1269,17 +1371,38 @@ module.exports = `<!DOCTYPE html>
             const res = await api('/api/admin/appointments');
             if (!res?.success) return;
             apptCache = res.data || [];
+            const doctors = [...new Set(apptCache.map(a => a.dentistName).filter(Boolean))].sort();
+            const svcs = [...new Set(apptCache.map(a => a.serviceName).filter(Boolean))].sort();
+            populateSelect('appt-dentist-filter', doctors, 'All Specialists', document.getElementById('appt-dentist-filter')?.value);
+            populateSelect('appt-service-filter', svcs, 'All Treatments', document.getElementById('appt-service-filter')?.value);
+            populateSelect('kanban-dentist-filter', doctors, 'All Specialists', document.getElementById('kanban-dentist-filter')?.value);
+            populateSelect('kanban-service-filter', svcs, 'All Treatments', document.getElementById('kanban-service-filter')?.value);
             renderAppts();
             renderKanban();
         }
 
-        function renderAppts() {
+        function getFilteredAppts() {
             const q = (document.getElementById('appt-search')?.value || '').toLowerCase().trim();
-            const list = apptCache.filter(a => {
+            const doc = document.getElementById('appt-dentist-filter')?.value || '';
+            const svc = document.getElementById('appt-service-filter')?.value || '';
+            const fromVal = document.getElementById('appt-from')?.value || '';
+            const toVal = document.getElementById('appt-to')?.value || '';
+            return apptCache.filter(a => {
                 if (apptFilter !== 'all' && a.status !== apptFilter) return false;
+                if (doc && a.dentistName !== doc) return false;
+                if (svc && a.serviceName !== svc) return false;
+                if (fromVal || toVal) {
+                    const ds = a.startTime ? new Date(a.startTime).toISOString().slice(0, 10) : '';
+                    if (fromVal && ds < fromVal) return false;
+                    if (toVal && ds > toVal) return false;
+                }
                 if (!q) return true;
                 return [a.reference, a.patientName, a.patientEmail, a.patientPhone, a.serviceName, a.dentistName].some(v => String(v || '').toLowerCase().includes(q));
             });
+        }
+
+        function renderAppts() {
+            const list = getFilteredAppts();
             document.getElementById('appts-tbody').innerHTML = list.map(a => \`
                 <tr>
                     <td class="ref-code">\${safeText(a.reference)}</td>
@@ -1307,6 +1430,23 @@ module.exports = `<!DOCTYPE html>
         }
 
         function renderKanban() {
+            const q = (document.getElementById('kanban-search')?.value || '').toLowerCase().trim();
+            const doc = document.getElementById('kanban-dentist-filter')?.value || '';
+            const svc = document.getElementById('kanban-service-filter')?.value || '';
+            const tf = document.getElementById('kanban-time-filter')?.value || 'all';
+            const todayIso = new Date().toISOString().slice(0, 10);
+            const filtered = apptCache.filter(a => {
+                if (doc && a.dentistName !== doc) return false;
+                if (svc && a.serviceName !== svc) return false;
+                if (tf !== 'all') {
+                    const ds = a.startTime ? new Date(a.startTime).toISOString().slice(0, 10) : '';
+                    if (tf === 'today' && ds !== todayIso) return false;
+                    if (tf === 'upcoming' && ds < todayIso) return false;
+                    if (tf === 'past' && ds >= todayIso) return false;
+                }
+                if (!q) return true;
+                return [a.reference, a.patientName, a.patientPhone, a.serviceName, a.dentistName].some(v => String(v || '').toLowerCase().includes(q));
+            });
             const cols = [
                 { key: 'pending', label: 'New / Pending' },
                 { key: 'confirmed', label: 'Confirmed' },
@@ -1314,7 +1454,7 @@ module.exports = `<!DOCTYPE html>
                 { key: 'cancelled', label: 'Cancelled' }
             ];
             document.getElementById('kanban-board').innerHTML = cols.map(c => {
-                const items = apptCache.filter(a => a.status === c.key);
+                const items = filtered.filter(a => a.status === c.key);
                 return \`<div class="kanban-col">
                     <div class="kanban-head"><strong>\${c.label}</strong><span class="kanban-count">\${items.length}</span></div>
                     \${items.map(a => \`
@@ -1337,6 +1477,31 @@ module.exports = `<!DOCTYPE html>
         }
 
         document.getElementById('appt-search').addEventListener('input', renderAppts);
+        document.getElementById('appt-dentist-filter').onchange = renderAppts;
+        document.getElementById('appt-service-filter').onchange = renderAppts;
+        document.getElementById('appt-from').onchange = renderAppts;
+        document.getElementById('appt-to').onchange = renderAppts;
+        document.getElementById('appt-reset-filters').onclick = () => {
+            document.getElementById('appt-search').value = '';
+            document.getElementById('appt-dentist-filter').value = '';
+            document.getElementById('appt-service-filter').value = '';
+            document.getElementById('appt-from').value = '';
+            document.getElementById('appt-to').value = '';
+            apptFilter = 'all';
+            document.querySelectorAll('#appt-filters .pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+            renderAppts();
+        };
+        document.getElementById('kanban-search').addEventListener('input', renderKanban);
+        document.getElementById('kanban-dentist-filter').onchange = renderKanban;
+        document.getElementById('kanban-service-filter').onchange = renderKanban;
+        document.getElementById('kanban-time-filter').onchange = renderKanban;
+        document.getElementById('kanban-reset-filters').onclick = () => {
+            document.getElementById('kanban-search').value = '';
+            document.getElementById('kanban-dentist-filter').value = '';
+            document.getElementById('kanban-service-filter').value = '';
+            document.getElementById('kanban-time-filter').value = 'all';
+            renderKanban();
+        };
         document.querySelectorAll('#appt-filters .pill').forEach(btn => {
             btn.onclick = () => {
                 document.querySelectorAll('#appt-filters .pill').forEach(p => p.classList.remove('active'));
@@ -1347,7 +1512,7 @@ module.exports = `<!DOCTYPE html>
         });
         document.getElementById('export-appts-btn').onclick = () => {
             const rows = [['Reference', 'Patient', 'Email', 'Phone', 'Treatment', 'Specialist', 'Fee (PKR)', 'Date/Time (UTC)', 'Status']];
-            apptCache.forEach(a => rows.push([a.reference, a.patientName, a.patientEmail, a.patientPhone, a.serviceName, a.dentistName || '', a.priceSnapshot || 0, fmtDateUtc(a.startTime), a.status]));
+            getFilteredAppts().forEach(a => rows.push([a.reference, a.patientName, a.patientEmail, a.patientPhone, a.serviceName, a.dentistName || '', a.priceSnapshot || 0, fmtDateUtc(a.startTime), a.status]));
             const csv = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\\n');
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
@@ -1379,9 +1544,17 @@ module.exports = `<!DOCTYPE html>
         }
         function renderPatients() {
             const q = (document.getElementById('patient-search')?.value || '').toLowerCase().trim();
+            const fup = document.getElementById('patient-followup-filter')?.value || 'all';
+            const todayIso = new Date().toISOString().slice(0, 10);
             const list = patientCache.filter(p => {
                 const stage = p.stage || 'active';
                 if (patientFilter !== 'all' && stage !== patientFilter) return false;
+                if (fup !== 'all') {
+                    const fd = p.followUpDate || '';
+                    if (fup === 'none' && fd) return false;
+                    if (fup === 'due' && (!fd || fd > todayIso)) return false;
+                    if (fup === 'upcoming' && (!fd || fd <= todayIso)) return false;
+                }
                 if (!q) return true;
                 return [p.name, p.email, p.phone, p.notes].some(v => String(v || '').toLowerCase().includes(q));
             });
@@ -1400,6 +1573,14 @@ module.exports = `<!DOCTYPE html>
             }).join('') || '<tr><td colspan="8" class="empty-state">No matching patients found.</td></tr>';
         }
         document.getElementById('patient-search').addEventListener('input', renderPatients);
+        document.getElementById('patient-followup-filter').onchange = renderPatients;
+        document.getElementById('patient-reset-filters').onclick = () => {
+            document.getElementById('patient-search').value = '';
+            document.getElementById('patient-followup-filter').value = 'all';
+            patientFilter = 'all';
+            document.querySelectorAll('#patient-filters .pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+            renderPatients();
+        };
         document.querySelectorAll('#patient-filters .pill').forEach(btn => {
             btn.onclick = () => {
                 document.querySelectorAll('#patient-filters .pill').forEach(p => p.classList.remove('active'));
@@ -1437,12 +1618,16 @@ module.exports = `<!DOCTYPE html>
             const res = await api('/api/admin/messages');
             if (!res?.success) return;
             msgCache = res.data || [];
+            const topics = [...new Set(msgCache.map(m => m.topic).filter(Boolean))].sort();
+            populateSelect('msg-topic-filter', topics, 'All Topics', document.getElementById('msg-topic-filter')?.value);
             renderMessages();
         }
         function renderMessages() {
             const q = (document.getElementById('msg-search')?.value || '').toLowerCase().trim();
+            const topicVal = document.getElementById('msg-topic-filter')?.value || '';
             const list = msgCache.filter(m => {
                 if (msgFilter !== 'all' && (m.status || 'unread') !== msgFilter) return false;
+                if (topicVal && m.topic !== topicVal) return false;
                 if (!q) return true;
                 return [m.name, m.email, m.phone, m.topic, m.message].some(v => String(v || '').toLowerCase().includes(q));
             });
@@ -1470,6 +1655,14 @@ module.exports = `<!DOCTYPE html>
             if (window.lucide) lucide.createIcons();
         }
         document.getElementById('msg-search').addEventListener('input', renderMessages);
+        document.getElementById('msg-topic-filter').onchange = renderMessages;
+        document.getElementById('msg-reset-filters').onclick = () => {
+            document.getElementById('msg-search').value = '';
+            document.getElementById('msg-topic-filter').value = '';
+            msgFilter = 'all';
+            document.querySelectorAll('#msg-filters .pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+            renderMessages();
+        };
         document.querySelectorAll('#msg-filters .pill').forEach(btn => {
             btn.onclick = () => {
                 document.querySelectorAll('#msg-filters .pill').forEach(p => p.classList.remove('active'));

@@ -329,21 +329,37 @@ app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ success: true })
 app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
     try {
         const db = await connectDB();
-        const [total, pending, confirmed, completed, cancelled, patients, totalMessages, unreadMessages, apptsAll, recentAppointments, demoCount, allMsgs, followUpsRaw] = await Promise.all([
-            db.collection('appointments').countDocuments(),
-            db.collection('appointments').countDocuments({ status: 'pending' }),
-            db.collection('appointments').countDocuments({ status: 'confirmed' }),
-            db.collection('appointments').countDocuments({ status: 'completed' }),
-            db.collection('appointments').countDocuments({ status: 'cancelled' }),
-            db.collection('patients').countDocuments(),
-            db.collection('contactMessages').countDocuments(),
-            db.collection('contactMessages').countDocuments({ status: 'unread' }),
-            db.collection('appointments').find({}, { projection: { priceSnapshot: 1, status: 1, serviceName: 1, startTime: 1, createdAt: 1 } }).toArray(),
-            db.collection('appointments').find().sort({ createdAt: -1 }).limit(8).toArray(),
-            db.collection('patients').countDocuments({ isDemo: true }),
-            db.collection('contactMessages').find({}, { projection: { topic: 1, message: 1, status: 1 } }).toArray(),
-            db.collection('patients').find({ followUpDate: { $exists: true, $ne: '' } }).sort({ followUpDate: 1 }).limit(6).toArray()
+        const range = String(req.query.range || 'all').toLowerCase();
+        const filterDentist = String(req.query.dentist || '').trim();
+        const filterService = String(req.query.service || '').trim();
+
+        const now = new Date();
+        let sinceDate = null;
+        if (range === '30d') sinceDate = new Date(now.getTime() - 30 * 86400000);
+        else if (range === '90d') sinceDate = new Date(now.getTime() - 90 * 86400000);
+        else if (range === '6m') sinceDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+        else if (range === 'year') sinceDate = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+
+        const apptQuery = {};
+        if (filterDentist) apptQuery.dentistName = filterDentist;
+        if (filterService) apptQuery.serviceName = filterService;
+        if (sinceDate) apptQuery.startTime = { $gte: sinceDate };
+
+        const msgQuery = {};
+        if (sinceDate) msgQuery.createdAt = { $gte: sinceDate };
+
+        const [apptsAll, recentAppointments, patients, allMsgs, followUpsRaw, allDentists, allServices] = await Promise.all([
+            db.collection('appointments').find(apptQuery, { projection: { priceSnapshot: 1, status: 1, serviceName: 1, dentistName: 1, startTime: 1, createdAt: 1 } }).toArray(),
+            db.collection('appointments').find(apptQuery).sort({ createdAt: -1 }).limit(8).toArray(),
+            db.collection('patients').countDocuments(sinceDate ? { createdAt: { $gte: sinceDate } } : {}),
+            db.collection('contactMessages').find(msgQuery, { projection: { topic: 1, message: 1, status: 1 } }).toArray(),
+            db.collection('patients').find({ followUpDate: { $exists: true, $ne: '' } }).sort({ followUpDate: 1 }).limit(6).toArray(),
+            db.collection('appointments').distinct('dentistName'),
+            db.collection('appointments').distinct('serviceName')
         ]);
+
+        let total = apptsAll.length;
+        let pending = 0, confirmed = 0, completed = 0, cancelled = 0;
         let confirmedRevenue = 0;
         let pendingRevenue = 0;
         let paidCount = 0;
@@ -352,7 +368,6 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
         // Build 6-month rolling buckets
         const monthBuckets = [];
         const bucketMap = new Map();
-        const now = new Date();
         for (let i = 5; i >= 0; i--) {
             const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
             const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -363,6 +378,11 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
         }
 
         for (const a of apptsAll) {
+            if (a.status === 'pending') pending++;
+            else if (a.status === 'confirmed') confirmed++;
+            else if (a.status === 'completed') completed++;
+            else if (a.status === 'cancelled') cancelled++;
+
             const p = Number(a.priceSnapshot || 0);
             const validP = Number.isFinite(p) ? p : 0;
             if (a.status === 'confirmed' || a.status === 'completed') {
@@ -389,8 +409,11 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
 
         const serviceBreakdown = Array.from(serviceMap.values()).sort((x, y) => y.count - x.count).slice(0, 6);
 
+        const totalMessages = allMsgs.length;
+        let unreadMessages = 0;
         const topicCounts = new Map();
         for (const m of allMsgs) {
+            if ((m.status || 'unread') === 'unread') unreadMessages++;
             let t = m.topic ? String(m.topic) : '';
             if (!t) {
                 const txt = String(m.message || '').toLowerCase();
@@ -426,12 +449,15 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
                 pendingRevenue,
                 conversionRate,
                 avgTicket,
-                demoCount,
                 monthlyTrend: monthBuckets,
                 serviceBreakdown,
                 queryTopics,
                 followUpsDue: followUpsRaw,
-                recentAppointments
+                recentAppointments,
+                filterOptions: {
+                    dentists: allDentists.filter(Boolean).sort(),
+                    services: allServices.filter(Boolean).sort()
+                }
             }
         });
     } catch (e) { res.status(500).json({ success: false }); }
