@@ -484,13 +484,15 @@ module.exports = `<!DOCTYPE html>
         .card-foot p { font-size: 0.88rem; color: var(--ivory-soft); margin-bottom: 22px; flex: 1; }
         .card-meta {
             display: flex;
-            align-items: center;
+            align-items: flex-end;
             justify-content: space-between;
+            gap: 12px;
             padding-top: 16px;
             border-top: 1px solid var(--line-soft);
         }
-        .card-price { font-family: var(--serif); font-size: 1.45rem; color: var(--gold-bright); letter-spacing: 0.02em; }
-        .card-dur { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ivory-muted); }
+        .card-price-stack { display: flex; flex-direction: column; line-height: 1.2; }
+        .card-price { font-family: var(--serif); font-size: 1.42rem; color: var(--gold-bright); letter-spacing: 0.02em; }
+        .card-dur { font-size: 0.66rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ivory-muted); margin-top: 3px; }
 
         /* Split Before/After Smile Showcase */
         .split-grid {
@@ -939,8 +941,9 @@ module.exports = `<!DOCTYPE html>
             .collection-grid { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; }
             .split-grid, .contact-grid { grid-template-columns: 1fr; gap: 36px; }
             .chapter-rail { right: 14px; }
-            .scene { left: 6% !important; right: 6% !important; top: auto !important; bottom: 86px !important; margin-top: 0 !important; max-width: 520px; text-align: left !important; }
+            .scene { left: 6% !important; right: 6% !important; top: auto !important; bottom: 96px !important; margin-top: 0 !important; max-width: 520px; text-align: left !important; }
             .scene h1, .scene h2 { font-size: clamp(1.9rem, 6vw, 2.7rem); }
+            .scroll-cue { display: none; }
         }
         @media (max-width: 640px) {
             .cinema-track { height: 500vh; }
@@ -1424,19 +1427,15 @@ module.exports = `<!DOCTYPE html>
 
             let useVideo = false;
             let videoReady = false;
-            // Optional real MP4 drop-in check (gracefully skipped if not present)
-            fetch('/assets/hero-dental-ritual.mp4', { method: 'HEAD' }).then(res => {
-                if (res.ok) {
-                    video.src = '/assets/hero-dental-ritual.mp4';
-                    video.addEventListener('loadedmetadata', () => {
-                        videoReady = Number.isFinite(video.duration) && video.duration > 0;
-                        if (videoReady) {
-                            useVideo = true;
-                            video.classList.add('active');
-                        }
-                    }, { once: true });
-                }
-            }).catch(() => {});
+            // Drop-in MP4 hook: set data-video-src="/assets/hero-dental-ritual.mp4" on #cinema-video once generated
+            const videoSrc = video.getAttribute('data-video-src');
+            if (videoSrc) {
+                video.src = videoSrc;
+                video.addEventListener('loadedmetadata', () => {
+                    videoReady = Number.isFinite(video.duration) && video.duration > 0;
+                    if (videoReady) { useVideo = true; video.classList.add('active'); }
+                }, { once: true });
+            }
 
             // Chapter jump clicks
             dots.forEach(dot => {
@@ -1638,9 +1637,9 @@ module.exports = `<!DOCTYPE html>
                                 <h3>\${escapeHtml(s.name)}</h3>
                                 <p>\${escapeHtml(s.description || 'Personalized modern dental treatment.')}</p>
                                 <div class="card-meta">
-                                    <div>
+                                    <div class="card-price-stack">
                                         <span class="card-price">PKR \${Number(s.price || 0).toLocaleString('en-PK')}</span>
-                                        <span class="card-dur" style="margin-left:10px;">\${Number(s.duration || 30)} min</span>
+                                        <span class="card-dur">\${Number(s.duration || 30)} min</span>
                                     </div>
                                     <button type="button" class="text-link" onclick="openBooking('\${escapeHtml(s._id)}')">Discover &rarr;</button>
                                 </div>
