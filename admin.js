@@ -26,8 +26,10 @@ module.exports = `<!DOCTYPE html>
         th { font-weight: 600; color: var(--primary); }
         .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.85em; font-weight: 600; }
         .badge.confirmed { background: var(--mint); color: #0a4f32; }
+        .badge.completed { background: #E0E7FF; color: #3730A3; }
         .badge.pending { background: #ffe4b5; color: #8a6a1c; }
         .badge.cancelled { background: var(--coral); color: #7a1528; }
+        @media(max-width:768px) { body { flex-direction: column; height: auto; overflow: auto; } .sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 12px; } .sidebar h2 { width: 100%; margin-bottom: 6px; } .sidebar-item { padding: 8px 12px; font-size: 0.85rem; } .main-content { padding: 16px; } }
         .management-form { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:16px 0; }
         .manage-item { display:flex; gap:14px; align-items:center; padding:12px 0; border-bottom:1px solid #eee; }
         .manage-item img { width:64px; height:64px; object-fit:cover; border-radius:12px; background:#f4f5f7; }
@@ -207,7 +209,8 @@ module.exports = `<!DOCTYPE html>
                     <div class="clay-card"><h3>Completed</h3><h2 style="font-size: 2em; color: var(--mint);">\${s.completed}</h2></div>
                     <div class="clay-card"><h3>Patients</h3><h2 style="font-size: 2em; color: var(--coral);">\${s.totalPatients}</h2></div>
                 \`;
-                new Chart(document.getElementById('apptChart'), {
+                if (window._apptChart) window._apptChart.destroy();
+                window._apptChart = new Chart(document.getElementById('apptChart'), {
                     type: 'bar',
                     data: { labels: ['Confirmed', 'Pending', 'Cancelled', 'Completed'], datasets: [{ label: 'Appointments by Status', data: [s.confirmed, s.pending, s.cancelled, s.completed], backgroundColor: ['#8BE0C1', '#ffe4b5', '#FF8FA3', '#8B7CF6'], borderRadius: 8 }] },
                     options: { maintainAspectRatio: false, plugins: { legend: { display: false } } }
@@ -221,11 +224,11 @@ module.exports = `<!DOCTYPE html>
             const tbody = document.getElementById('appts-tbody');
             tbody.innerHTML = res.data.map(a => \`
                 <tr>
-                    <td>\${a.reference}</td><td>\${a.patientName}</td><td>\${a.serviceName}</td>
-                    <td>\${new Date(a.startTime).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })}</td>
-                    <td><span class="badge \${a.status}">\${a.status.toUpperCase()}</span></td>
+                    <td style="white-space:nowrap;font-weight:600;color:var(--primary);">\${safeText(a.reference)}</td><td>\${safeText(a.patientName)}</td><td>\${safeText(a.serviceName)}</td>
+                    <td style="white-space:nowrap;">\${safeText(new Date(a.startTime).toLocaleString('en-PK', { timeZone: 'UTC', year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
+                    <td><span class="badge \${safeText(a.status)}">\${safeText(String(a.status||'').toUpperCase())}</span></td>
                     <td>
-                        <select onchange="updateApptStatus('\${a._id}', this.value)" class="clay-input" style="padding:5px; margin:0; width:auto;">
+                        <select onchange="updateApptStatus('\${safeText(a._id)}', this.value)" class="clay-input" style="padding:5px; margin:0; width:auto;">
                             <option value="">Action</option>
                             <option value="confirmed">Confirm</option>
                             <option value="completed">Complete</option>
@@ -233,15 +236,15 @@ module.exports = `<!DOCTYPE html>
                         </select>
                     </td>
                 </tr>
-            \`).join('');
+            \`).join('') || '<tr><td colspan="6">No appointments yet.</td></tr>';
         }
 
         async function loadPatients() {
             const res = await api('/api/admin/patients');
             if (res && res.success) {
                 document.getElementById('patients-tbody').innerHTML = res.data.map(p => \`
-                    <tr><td>\${p.name}</td><td>\${p.email}</td><td>\${p.phone}</td><td>\${new Date(p.createdAt).toLocaleDateString()}</td></tr>
-                \`).join('');
+                    <tr><td>\${safeText(p.name)}</td><td>\${safeText(p.email)}</td><td>\${safeText(p.phone)}</td><td>\${safeText(new Date(p.createdAt).toLocaleDateString())}</td></tr>
+                \`).join('') || '<tr><td colspan="4">No patients yet.</td></tr>';
             }
         }
 
@@ -278,15 +281,15 @@ module.exports = `<!DOCTYPE html>
         }
         window.editDentist=id=>{const d=window.dentistData.find(x=>x._id===id);if(!d)return;[['dentist-id','_id'],['dentist-name','name'],['dentist-specialty','specialty'],['dentist-qualifications','qualifications'],['dentist-experience','experience'],['dentist-image','imageUrl'],['dentist-description','description']].forEach(([el,k])=>document.getElementById(el).value=d[k]||'');document.getElementById('dentist-form-title').innerText='Edit specialist';window.scrollTo({top:0,behavior:'smooth'});};
         window.resetDentistForm=()=>{document.getElementById('dentist-form').reset();document.getElementById('dentist-image-file').value='';document.getElementById('dentist-image-preview').style.display='none';document.getElementById('dentist-id').value='';document.getElementById('dentist-form-title').innerText='Add a specialist';};
-        document.getElementById('dentist-form').onsubmit=async e=>{e.preventDefault();const id=document.getElementById('dentist-id').value;const body={name:document.getElementById('dentist-name').value,specialty:document.getElementById('dentist-specialty').value,qualifications:document.getElementById('dentist-qualifications').value,experience:document.getElementById('dentist-experience').value,imageUrl:await getImageValue('dentist-image-file','dentist-image'),description:document.getElementById('dentist-description').value};const r=await api(id?'/api/admin/dentists/'+id:'/api/admin/dentists',{method:id?'PUT':'POST',body:JSON.stringify(body)});if(r?.success){showToast('Specialist saved');resetDentistForm();loadDentists();}else showToast(r?.message||'Could not save specialist');};
+        document.getElementById('dentist-form').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;if(btn){btn.disabled=true;btn.textContent='Saving...';}try{const id=document.getElementById('dentist-id').value;const body={name:document.getElementById('dentist-name').value,specialty:document.getElementById('dentist-specialty').value,qualifications:document.getElementById('dentist-qualifications').value,experience:document.getElementById('dentist-experience').value,imageUrl:await getImageValue('dentist-image-file','dentist-image'),description:document.getElementById('dentist-description').value};const r=await api(id?'/api/admin/dentists/'+id:'/api/admin/dentists',{method:id?'PUT':'POST',body:JSON.stringify(body)});if(r?.success){showToast('Specialist saved');resetDentistForm();loadDentists();}else showToast(r?.message||'Could not save specialist');}catch(err){showToast(err?.message||'Could not save specialist');}finally{if(btn){btn.disabled=false;btn.textContent='Save specialist';}}};
         window.deleteDentist=async id=>{if(!confirm('Delete this specialist?'))return;const r=await api('/api/admin/dentists/'+id,{method:'DELETE'});if(r?.success){showToast('Specialist deleted');loadDentists();}else showToast('Could not delete specialist');};
         async function loadServices(){const r=await api('/api/admin/services');if(!r||!r.success)return showToast(r?.message||'Could not load services');window.serviceData=r.data;document.getElementById('service-list').innerHTML=r.data.map(s=>\`<div class="manage-item"><img src="\${safeText(s.imageUrl||'')}" alt="" onerror="this.style.visibility='hidden'"><div class="item-copy"><strong>\${safeText(s.name)}</strong><p>PKR \${Number(s.price||0).toLocaleString()} · \${Number(s.duration||0)} minutes</p><p>\${safeText(s.description)}</p><small>\${s.active?'Visible on website':'Hidden on website'}</small></div><div class="item-actions"><button class="clay-btn secondary" onclick="editService('\${s._id}')">Edit</button><button class="clay-btn secondary" onclick="deleteService('\${s._id}')">Delete</button></div></div>\`).join('')||'<p>No services yet.</p>'; }
         window.editService=id=>{const s=window.serviceData.find(x=>x._id===id);if(!s)return;[['service-id','_id'],['service-name','name'],['service-price','price'],['service-duration','duration'],['service-image','imageUrl'],['service-description','description']].forEach(([el,k])=>document.getElementById(el).value=s[k]??'');document.getElementById('service-form-title').innerText='Edit service';window.scrollTo({top:0,behavior:'smooth'});};
         window.resetServiceForm=()=>{document.getElementById('service-form').reset();document.getElementById('service-image-file').value='';document.getElementById('service-image-preview').style.display='none';document.getElementById('service-id').value='';document.getElementById('service-form-title').innerText='Add a service';};
-        document.getElementById('service-form').onsubmit=async e=>{e.preventDefault();const id=document.getElementById('service-id').value;const body={name:document.getElementById('service-name').value,price:Number(document.getElementById('service-price').value),duration:Number(document.getElementById('service-duration').value),imageUrl:await getImageValue('service-image-file','service-image'),description:document.getElementById('service-description').value};const r=await api(id?'/api/admin/services/'+id:'/api/admin/services',{method:id?'PUT':'POST',body:JSON.stringify(body)});if(r?.success){showToast('Service saved');resetServiceForm();loadServices();}else showToast(r?.message||'Could not save service');};
+        document.getElementById('service-form').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;if(btn){btn.disabled=true;btn.textContent='Saving...';}try{const id=document.getElementById('service-id').value;const body={name:document.getElementById('service-name').value,price:Number(document.getElementById('service-price').value),duration:Number(document.getElementById('service-duration').value),imageUrl:await getImageValue('service-image-file','service-image'),description:document.getElementById('service-description').value};const r=await api(id?'/api/admin/services/'+id:'/api/admin/services',{method:id?'PUT':'POST',body:JSON.stringify(body)});if(r?.success){showToast('Service saved');resetServiceForm();loadServices();}else showToast(r?.message||'Could not save service');}catch(err){showToast(err?.message||'Could not save service');}finally{if(btn){btn.disabled=false;btn.textContent='Save service';}}};
         window.deleteService=async id=>{if(!confirm('Delete this service?'))return;const r=await api('/api/admin/services/'+id,{method:'DELETE'});if(r?.success){showToast('Service deleted');loadServices();}else showToast('Could not delete service');};
         async function loadSettings(){const r=await api('/api/admin/settings');if(!r||!r.success)return showToast(r?.message||'Could not load settings');const s=r.data||{};[['setting-name','clinicName'],['setting-logo','logoUrl'],['setting-about','about'],['setting-address','address'],['setting-phone','phone'],['setting-email','email'],['setting-hours','hours']].forEach(([el,k])=>document.getElementById(el).value=s[k]||'');}
-        document.getElementById('settings-form').onsubmit=async e=>{e.preventDefault();const body={clinicName:document.getElementById('setting-name').value,logoUrl:await getImageValue('setting-logo-file','setting-logo'),about:document.getElementById('setting-about').value,address:document.getElementById('setting-address').value,phone:document.getElementById('setting-phone').value,email:document.getElementById('setting-email').value,hours:document.getElementById('setting-hours').value};const r=await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(body)});if(r?.success)showToast('Clinic information saved');else showToast(r?.message||'Could not save settings');};
+        document.getElementById('settings-form').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;if(btn){btn.disabled=true;btn.textContent='Saving...';}try{const body={clinicName:document.getElementById('setting-name').value,logoUrl:await getImageValue('setting-logo-file','setting-logo'),about:document.getElementById('setting-about').value,address:document.getElementById('setting-address').value,phone:document.getElementById('setting-phone').value,email:document.getElementById('setting-email').value,hours:document.getElementById('setting-hours').value};const r=await api('/api/admin/settings',{method:'PUT',body:JSON.stringify(body)});if(r?.success)showToast('Clinic information saved');else showToast(r?.message||'Could not save settings');}catch(err){showToast(err?.message||'Could not save settings');}finally{if(btn){btn.disabled=false;btn.textContent='Save clinic information';}}};
 
         document.getElementById('password-form').onsubmit=async e=>{
             e.preventDefault();

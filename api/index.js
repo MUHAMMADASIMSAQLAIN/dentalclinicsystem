@@ -6,6 +6,7 @@ const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const adminHTML = require('../admin.js');
+const frontendHTML = require('../frontend.js');
 
 const app = express();
 app.use(express.json({ limit: '5mb' }));
@@ -127,7 +128,7 @@ app.post('/api/chat', async (req, res) => {
     const db = await connectDB();
     const [settings, services, dentists] = await Promise.all([db.collection('clinicSettings').findOne({ _id: 'main' }), db.collection('services').find({ active: true }).toArray(), db.collection('dentists').find({ active: true }).toArray()]);
     let reply = 'I can help with clinic hours, location, services, specialists, and appointments. What would you like to know?';
-    if (/hello|hi\\b|hey/.test(message)) reply = 'Hello! Welcome to ' + (settings?.clinicName || 'SmileCraft Dental Studio') + '. How can I help today?';
+    if (/\b(hello|hi|hey|assalam|salam)\b/.test(message)) reply = 'Hello! Welcome to ' + (settings?.clinicName || 'SmileCraft Dental Studio') + '. How can I help today?';
     else if (/hour|open|close|timing/.test(message)) reply = 'Clinic hours: ' + (settings?.hours || 'Monday-Saturday, 9:00 AM-8:00 PM') + '. Please confirm holiday hours with the clinic.';
     else if (/address|location|where/.test(message)) reply = 'Our clinic is located at ' + (settings?.address || 'Bahria Town Phase 8, Rawalpindi, Pakistan') + '.';
     else if (/phone|call|contact|email/.test(message)) reply = 'Contact us' + (settings?.phone ? ' at ' + settings.phone : '') + (settings?.email ? ' or email ' + settings.email : '') + (settings?.address ? '. Address: ' + settings.address : '.');
@@ -247,7 +248,7 @@ app.post('/api/appointments', async (req, res) => {
         const ref = 'BK-' + Math.random().toString(36).substring(2, 8).toUpperCase();
         
         const appt = {
-            reference: ref, patientId: patient._id, patientName, patientPhone: phone,
+            reference: ref, patientId: patient._id, patientName: cleanName, patientEmail: cleanEmail, patientPhone: cleanPhone,
             serviceId: service._id, serviceName: service.name, priceSnapshot: service.price,
             dentistId: dentist._id, dentistName: dentist.name,
             startTime: startDateTime,
@@ -255,16 +256,24 @@ app.post('/api/appointments', async (req, res) => {
         };
         
         await db.collection('appointments').insertOne(appt);
-        res.json({ success: true, message: 'Appointment Confirmed', data: { reference: ref } });
+        res.json({ success: true, message: 'Appointment request received. Pending clinic confirmation.', data: { reference: ref } });
     } catch (e) { res.status(500).json({ success: false, message: 'Server error' }); }
 });
 
 app.post('/api/contact', async (req, res) => {
     try {
+        const b = req.body || {};
+        const name = typeof b.name === 'string' ? b.name.trim() : '';
+        const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+        const phone = typeof b.phone === 'string' ? b.phone.trim() : '';
+        const message = typeof b.message === 'string' ? b.message.trim() : '';
+        if (name.length < 2 || name.length > 120 || !/^\S+@\S+\.\S+$/.test(email) || phone.length < 7 || phone.length > 24 || message.length < 5 || message.length > 1500) {
+            return res.status(400).json({ success: false, message: 'Please provide valid name, email, phone, and message details.' });
+        }
         const db = await connectDB();
-        await db.collection('contactMessages').insertOne({ ...req.body, createdAt: new Date(), status: 'unread' });
+        await db.collection('contactMessages').insertOne({ name, email, phone, message, createdAt: new Date(), status: 'unread' });
         res.json({ success: true, message: 'Message received.' });
-    } catch (e) { res.status(500).json({ success: false }); }
+    } catch (e) { res.status(500).json({ success: false, message: 'Could not save message.' }); }
 });
 
 // ==========================================
@@ -275,8 +284,9 @@ app.post('/api/admin/login', async (req, res) => {
         const { email, password } = req.body || {};
         if (!jwtSecret || jwtSecret.length < 32) return res.status(503).json({ success: false, message: 'Session security is not configured.' });
         if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) return res.status(400).json({ success: false, message: 'Email and password are required.' });
+        const cleanEmail = email.trim().toLowerCase();
         const db = await connectDB();
-        const admin = await db.collection('admins').findOne({ email, active: true });
+        const admin = await db.collection('admins').findOne({ email: cleanEmail, active: true });
         if (!admin || !(await bcrypt.compare(password, admin.password))) return res.status(401).json({ success: false, message: 'Invalid credentials' });
         
         const token = jwt.sign({ adminId: admin._id }, jwtSecret, { expiresIn: '8h' });
@@ -357,369 +367,7 @@ app.get('/api/admin/patients', requireAdmin, async (req, res) => {
 // ==========================================
 app.get('/admin', (req, res) => res.send(adminHTML));
 
-app.get('/', (req, res) => {
-    res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SmileCraft Dental Studio | Your Smile, Our Passion</title>
-    <meta name="description" content="Premium family and cosmetic dental clinic located in Bahria Town Phase 8, Rawalpindi.">
-    <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-        :root { --primary: #8B7CF6; --sky: #71C9F8; --mint: #8BE0C1; --peach: #FFB58A; --coral: #FF8FA3; --bg: #FFF9F2; --text: #25304A; --white: #FFFFFF; }
-        * { box-sizing: border-box; margin: 0; padding: 0; scroll-behavior: smooth; }
-        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); overflow-x: hidden; }
-        h1, h2, h3, h4 { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--text); }
-        
-        /* Claymorphism Utilities */
-        .clay-card { background: var(--white); border-radius: 24px; padding: 30px; box-shadow: 10px 10px 20px #e6e0d8, -10px -10px 20px #ffffff; transition: transform 0.3s; }
-        .clay-card:hover { transform: translateY(-5px); }
-        .clay-btn { display: inline-block; background: var(--primary); color: white; border: none; border-radius: 50px; padding: 14px 28px; font-weight: 600; font-size: 1rem; cursor: pointer; text-decoration: none; box-shadow: inset 4px 4px 8px rgba(255,255,255,0.3), inset -4px -4px 8px rgba(0,0,0,0.1), 4px 4px 10px rgba(139,124,246,0.3); transition: all 0.2s; }
-        .clay-btn:active { box-shadow: inset 4px 4px 8px rgba(0,0,0,0.2), inset -4px -4px 8px rgba(255,255,255,0.2); transform: scale(0.97); }
-        .clay-input { width: 100%; padding: 15px; border: none; border-radius: 16px; background: #f4f5f7; box-shadow: inset 4px 4px 8px #d1d5db, inset -4px -4px 8px #ffffff; font-size: 1rem; margin-bottom: 20px; outline: none; transition: 0.3s; }
-        .clay-input:focus { box-shadow: inset 6px 6px 10px #d1d5db, inset -6px -6px 10px #ffffff; }
-
-        /* Layout & Sections */
-        nav { position: sticky; top: 0; background: rgba(255, 249, 242, 0.9); backdrop-filter: blur(10px); display: flex; justify-content: space-between; align-items: center; padding: 20px 5%; z-index: 100; }
-        .logo { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.5rem; font-weight: 800; color: var(--primary); display: flex; align-items: center; gap: 10px; }
-        .nav-links { display: flex; gap: 20px; }
-        .nav-links a { text-decoration: none; color: var(--text); font-weight: 500; transition: color 0.2s; }
-        .nav-links a:hover { color: var(--primary); }
-        
-        .hero { display: flex; align-items: center; justify-content: space-between; padding: 60px 5%; min-height: 80vh; position: relative; overflow: hidden; }
-        .hero-content { max-width: 500px; z-index: 2; }
-        .hero h1 { font-size: 3.5rem; line-height: 1.2; margin-bottom: 20px; }
-        .hero p { font-size: 1.1rem; margin-bottom: 30px; opacity: 0.8; }
-        .hero-shapes { position: absolute; right: 5%; top: 10%; width: 500px; height: 500px; background: radial-gradient(circle, var(--sky) 0%, transparent 70%); opacity: 0.4; border-radius: 50%; z-index: 0; animation: float 6s infinite ease-in-out; }
-        @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-20px); } 100% { transform: translateY(0px); } }
-
-        section { padding: 80px 5%; }
-        .section-title { text-align: center; font-size: 2.5rem; margin-bottom: 50px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
-
-        /* Booking Modal */
-        #booking-modal { position: fixed; inset: 0; background: rgba(37,48,74,0.4); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; z-index: 1000; opacity: 0; pointer-events: none; transition: 0.3s; }
-        #booking-modal.active { opacity: 1; pointer-events: auto; }
-        .modal-content { background: var(--bg); border-radius: 32px; padding: 40px; width: 90%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 40px rgba(0,0,0,0.1); position: relative; }
-        .close-modal { position: absolute; top: 20px; right: 20px; background: none; border: none; cursor: pointer; color: var(--text); }
-        .step { display: none; animation: fadeIn 0.4s; }
-        .step.active { display: block; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
-        
-        .radio-card { display: block; padding: 15px; border-radius: 16px; background: var(--white); margin-bottom: 15px; cursor: pointer; border: 2px solid transparent; box-shadow: 4px 4px 8px #e6e0d8; transition: 0.2s; }
-        .radio-card:hover { border-color: var(--mint); }
-        input[type="radio"]:checked + .radio-card { border-color: var(--primary); background: #f0f0ff; }
-        input[type="radio"] { display: none; }
-        
-        .time-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 15px; }
-        .time-slot { text-align: center; padding: 10px; background: var(--white); border-radius: 12px; cursor: pointer; font-weight: 500; border: 2px solid transparent; }
-        .time-slot.selected { border-color: var(--primary); background: var(--primary); color: white; }
-
-        footer { background: var(--text); color: white; padding: 60px 5% 20px; border-top-left-radius: 40px; border-top-right-radius: 40px; text-align: center; }
-        
-        @media(max-width: 768px) { .nav-links { display: none; } .hero { flex-direction: column; text-align: center; } .hero h1 { font-size: 2.5rem; } }
-    </style>
-</head>
-<body>
-
-    <nav>
-        <div class="logo" id="clinic-brand"><i data-lucide="smile" style="color: var(--primary);"></i> <span id="clinic-brand-name">SmileCraft Dental Studio</span></div>
-        <div class="nav-links">
-            <a href="#services">Services</a>
-            <a href="#dentists">Our Dentists</a>
-            <a href="#about">About</a>
-            <a href="#contact">Contact</a>
-        </div>
-        <button class="clay-btn" onclick="openBooking()">Book Appointment</button>
-    </nav>
-
-    <header class="hero">
-        <div class="hero-content">
-            <div class="clay-card" style="display:inline-block; padding: 10px 20px; border-radius: 50px; color: var(--primary); font-weight: bold; margin-bottom: 20px;">Modern Dentistry</div>
-            <h1>A Healthier Smile Starts Here.</h1>
-            <p>Experience comfortable, personalized dental care in a state-of-the-art clinic. We bring confidence to your smile.</p>
-            <div style="display: flex; gap: 15px; flex-wrap: wrap;">
-                <button class="clay-btn" onclick="openBooking()">Book Your Appointment</button>
-                <a href="#services" class="clay-btn" style="background: var(--white); color: var(--text);">Explore Services</a>
-            </div>
-        </div>
-        <div class="hero-shapes"></div>
-        <img src="https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=600&q=80" alt="Smiling Patient" style="border-radius: 40px; z-index: 2; width: 100%; max-width: 450px; box-shadow: 10px 10px 30px rgba(0,0,0,0.1);">
-    </header>
-
-    <section id="services">
-        <h2 class="section-title">Our Premium Services</h2>
-        <div class="grid" id="services-grid">
-            <!-- Populated via API -->
-        </div>
-    </section>
-
-    <section id="dentists" style="background: var(--white);">
-        <h2 class="section-title">Meet Our Specialists</h2>
-        <div class="grid" id="dentists-grid">
-            <!-- Populated via API -->
-        </div>
-    </section>
-
-    <section id="about" style="background:var(--bg);">
-        <h2 class="section-title">About Our Clinic</h2>
-        <div class="clay-card" style="max-width:900px;margin:0 auto;text-align:center;">
-            <p id="clinic-about-text">Compassionate, modern dental care for the whole family.</p>
-        </div>
-    </section>
-    <section id="contact" style="background:var(--white);">
-        <h2 class="section-title">Contact Our Clinic</h2>
-        <div class="grid" style="max-width:1000px;margin:0 auto;">
-            <div class="clay-card"><h3>Visit us</h3><p id="clinic-address">Bahria Town Phase 8, Rawalpindi, Pakistan</p></div>
-            <div class="clay-card"><h3>Call or email</h3><p id="clinic-phone">Phone: Please contact us</p><p id="clinic-email">Email: Please contact us</p></div>
-            <div class="clay-card"><h3>Opening hours</h3><p id="clinic-hours">Monday-Saturday, 9:00 AM-8:00 PM</p></div>
-        </div>
-    </section>
-
-    <div id="clinic-chat" style="position:fixed;right:20px;bottom:20px;z-index:900;display:flex;flex-direction:column;align-items:flex-end;gap:10px;">
-        <div id="clinic-chat-panel" class="clay-card" style="display:none;width:min(350px,calc(100vw - 40px));height:420px;margin:0;padding:16px;box-shadow:0 8px 30px #0002;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong>Clinic Assistant</strong><button type="button" id="chat-close" aria-label="Close chat" style="border:0;background:transparent;font-size:22px;cursor:pointer;">×</button></div>
-            <div id="clinic-chat-messages" role="log" aria-live="polite" style="height:300px;overflow-y:auto;background:#f7f7fb;border-radius:12px;padding:10px;font-size:14px;"><p>Hi! Ask me about services, specialists, hours, location, or appointments.</p></div>
-            <form id="clinic-chat-form" style="display:flex;gap:8px;margin-top:10px;"><input id="clinic-chat-input" aria-label="Message" class="clay-input" style="margin:0;min-width:0;" maxlength="500" placeholder="Type your question..." required><button class="clay-btn" type="submit">Send</button></form>
-        </div>
-        <button type="button" id="chat-open" class="clay-btn" style="box-shadow:0 4px 20px #0002;">Chat with us</button>
-    </div>
-
-    <!-- Booking Modal -->
-    <div id="booking-modal">
-        <div class="modal-content">
-            <button class="close-modal" onclick="closeBooking()"><i data-lucide="x"></i></button>
-            <h2 style="margin-bottom: 20px; color: var(--primary);">Book Appointment</h2>
-            
-            <form id="booking-form">
-                <!-- Step 1: Service -->
-                <div class="step active" id="step1">
-                    <h3>Select Service</h3>
-                    <p style="margin-bottom: 20px; opacity: 0.7;">What do you need help with?</p>
-                    <div id="b-services"></div>
-                    <button type="button" class="clay-btn" onclick="nextStep(1)" style="margin-top: 20px;">Next Step</button>
-                </div>
-
-                <!-- Step 2: Dentist -->
-                <div class="step" id="step2">
-                    <h3>Select Dentist</h3>
-                    <div id="b-dentists" style="margin-top: 20px;"></div>
-                    <div style="display:flex; gap:10px; margin-top:20px;">
-                        <button type="button" class="clay-btn" style="background: #ccc; color: #333;" onclick="prevStep(2)">Back</button>
-                        <button type="button" class="clay-btn" onclick="nextStep(2)">Next Step</button>
-                    </div>
-                </div>
-
-                <!-- Step 3: Date & Time -->
-                <div class="step" id="step3">
-                    <h3>Select Date & Time</h3>
-                    <input type="date" id="b-date" class="clay-input" style="margin-top: 20px;" min="" onchange="fetchSlots()">
-                    <div class="time-grid" id="b-slots"></div>
-                    <input type="hidden" id="b-time">
-                    <div style="display:flex; gap:10px; margin-top:20px;">
-                        <button type="button" class="clay-btn" style="background: #ccc; color: #333;" onclick="prevStep(3)">Back</button>
-                        <button type="button" class="clay-btn" onclick="nextStep(3)">Next Step</button>
-                    </div>
-                </div>
-
-                <!-- Step 4: Details -->
-                <div class="step" id="step4">
-                    <h3>Patient Details</h3>
-                    <div style="margin-top:20px;">
-                        <input type="text" id="b-name" class="clay-input" placeholder="Full Name" required>
-                        <input type="email" id="b-email" class="clay-input" placeholder="Email Address" required>
-                        <input type="tel" id="b-phone" class="clay-input" placeholder="Phone Number (03xxxxxxxxx)" required>
-                    </div>
-                    <div style="display:flex; gap:10px; margin-top:20px;">
-                        <button type="button" class="clay-btn" style="background: #ccc; color: #333;" onclick="prevStep(4)">Back</button>
-                        <button type="submit" class="clay-btn" id="b-submit">Confirm Booking</button>
-                    </div>
-                </div>
-
-                <!-- Step 5: Success -->
-                <div class="step" id="step5" style="text-align: center; padding: 40px 0;">
-                    <i data-lucide="check-circle" style="width: 80px; height: 80px; color: var(--mint); margin-bottom: 20px;"></i>
-                    <h2>Booking Confirmed!</h2>
-                    <p style="margin: 20px 0;">Your reference number is: <strong id="b-ref" style="font-size: 1.2rem; color: var(--primary);"></strong></p>
-                    <button type="button" class="clay-btn" onclick="closeBooking()">Back to Home</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <footer>
-        <h2 id="footer-clinic-name">SmileCraft Dental Studio</h2>
-        <p id="footer-clinic-address">Bahria Town Phase 8, Rawalpindi, Pakistan</p>
-        <p style="margin-top:20px;opacity:.6;">© 2026 <span id="footer-copyright-name">SmileCraft Dental Studio</span></p>
-    </footer>
-
-    <script>
-        lucide.createIcons();
-
-        const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-        async function loadClinicSettings() {
-            try {
-                const r=await fetch('/api/settings').then(x=>x.json()); if(!r.success)return;
-                const c=r.data||{}, name=c.clinicName||'SmileCraft Dental Studio';
-                document.title=name+' | Dental Clinic';
-                document.getElementById('clinic-brand-name').textContent=name;
-                document.getElementById('footer-clinic-name').textContent=name;
-                document.getElementById('footer-copyright-name').textContent=name;
-                if(c.logoUrl) document.getElementById('clinic-brand').innerHTML='<img src="'+escapeHtml(c.logoUrl)+'" alt="" style="height:38px;max-width:140px;object-fit:contain;" onerror="this.remove()"> <span id="clinic-brand-name">'+escapeHtml(name)+'</span>';
-                document.getElementById('clinic-about-text').textContent=c.about||'Compassionate, modern dental care for the whole family.';
-                document.getElementById('clinic-address').textContent=c.address||'Bahria Town Phase 8, Rawalpindi, Pakistan';
-                document.getElementById('footer-clinic-address').textContent=c.address||'Bahria Town Phase 8, Rawalpindi, Pakistan';
-                document.getElementById('clinic-phone').textContent='Phone: '+(c.phone||'Please contact us');
-                document.getElementById('clinic-email').textContent='Email: '+(c.email||'Please contact us');
-                document.getElementById('clinic-hours').textContent=c.hours||'Monday-Saturday, 9:00 AM-8:00 PM';
-            } catch(e) { console.warn('Clinic settings unavailable'); }
-        }
-        function addChatMessage(text, who) {
-            const box=document.getElementById('clinic-chat-messages'), p=document.createElement('p');
-            p.textContent=text; p.style.cssText='padding:8px 10px;margin:6px 0;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;'+(who==='user'?'background:#e8e5ff;text-align:right;':'background:white;text-align:left;');
-            box.appendChild(p); box.scrollTop=box.scrollHeight;
-        }
-        document.getElementById('chat-open').onclick=()=>{document.getElementById('clinic-chat-panel').style.display='block';document.getElementById('chat-open').style.display='none';document.getElementById('clinic-chat-input').focus();};
-        document.getElementById('chat-close').onclick=()=>{document.getElementById('clinic-chat-panel').style.display='none';document.getElementById('chat-open').style.display='inline-block';};
-        document.getElementById('clinic-chat-form').onsubmit=async e=>{e.preventDefault();const input=document.getElementById('clinic-chat-input'), message=input.value.trim();if(!message)return;addChatMessage(message,'user');input.value='';try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})}).then(x=>x.json());addChatMessage(r.reply||r.message||'Sorry, chat is temporarily unavailable.','bot');}catch(err){addChatMessage('Sorry, chat is temporarily unavailable. Please contact the clinic directly.','bot');}};
-
-        // Set min date for date picker
-        const today = new Date().toISOString().split('T')[0];
-        document.getElementById('b-date').min = today;
-
-        let selectedService = '';
-        let selectedDentist = '';
-        let selectedTime = '';
-
-        async function init() {
-            // Load Services
-            const sRes = await fetch('/api/services').then(r => { if (!r.ok) throw new Error('Services are temporarily unavailable. Please try again shortly.'); return r.json(); }).catch(() => ({ success: false, message: 'Services could not be loaded. Check the database connection and try again.' }));
-            if (sRes.success) {
-                document.getElementById('services-grid').innerHTML = sRes.data.map(s => 
-                    \`<div class="clay-card">
-                        \${s.imageUrl ? \`<img src="\${escapeHtml(s.imageUrl)}" alt="\${escapeHtml(s.name)}" loading="lazy" style="width:100%;height:180px;object-fit:cover;border-radius:18px;margin-bottom:15px;" onerror="this.style.display='none'">\` : '<i data-lucide="activity" style="color: var(--mint); width:40px; height:40px;"></i>'}
-                        <h3 style="margin: 15px 0;">\${escapeHtml(s.name)}</h3>
-                        <p>\${escapeHtml(s.description)}</p>
-                        <p style="font-weight: bold; margin-top: 15px; color: var(--primary);">PKR \${Number(s.price||0).toLocaleString()}</p>
-                        <p style="margin-top:6px;">\${Number(s.duration||30)} minutes</p>
-                        <button class="clay-btn" style="margin-top: 15px; width: 100%;" onclick="openBooking('\${s._id}')">Book This</button>
-                    </div>\`
-                ).join('');
-                document.getElementById('b-services').innerHTML = sRes.data.map(s => 
-                    \`<label>
-                        <input type="radio" name="service" value="\${s._id}">
-                        <div class="radio-card">\${s.name} - PKR \${s.price.toLocaleString()}</div>
-                    </label>\`
-                ).join('');
-            } else {
-                const message = sRes.message || 'Services are temporarily unavailable.';
-                document.getElementById('services-grid').innerHTML = \`<div class="clay-card" role="status"><h3>Services temporarily unavailable</h3><p style="margin-top:10px;">\${message}</p><button class="clay-btn" style="margin-top:16px;" onclick="init()">Try again</button></div>\`;
-                document.getElementById('b-services').innerHTML = \`<p role="status">\${message}</p>\`;
-            }
-
-            // Load Dentists
-            const dRes = await fetch('/api/dentists').then(r => { if (!r.ok) throw new Error('Dentists are temporarily unavailable. Please try again shortly.'); return r.json(); }).catch(() => ({ success: false, message: 'Dentist information could not be loaded. Check the database connection and try again.' }));
-            if (dRes.success) {
-                document.getElementById('dentists-grid').innerHTML = dRes.data.map(d => 
-                    \`<div class="clay-card" style="text-align:center;">
-                        \${d.imageUrl ? \`<img src="\${escapeHtml(d.imageUrl)}" alt="\${escapeHtml(d.name)}" loading="lazy" style="width:120px;height:120px;object-fit:cover;border-radius:50%;margin:0 auto 15px;" onerror="this.style.display='none'">\` : '<div style="width:100px;height:100px;background:var(--primary);border-radius:50%;margin:0 auto 15px;display:flex;align-items:center;justify-content:center;color:white;"><i data-lucide="user" style="width:50px;height:50px;"></i></div>'}
-                        <h3>\${escapeHtml(d.name)}</h3>
-                        <p style="color: var(--mint); font-weight: 500;">\${escapeHtml(d.specialty)}</p>
-                        \${d.qualifications ? \`<p>\${escapeHtml(d.qualifications)}</p>\` : ''}
-                        \${d.experience ? \`<p>\${escapeHtml(d.experience)}</p>\` : ''}
-                        \${d.description ? \`<p style="margin-top:10px;">\${escapeHtml(d.description)}</p>\` : ''}
-                    </div>\`
-                ).join('');
-                document.getElementById('b-dentists').innerHTML = dRes.data.map(d => 
-                    \`<label>
-                        <input type="radio" name="dentist" value="\${d._id}">
-                        <div class="radio-card">\${d.name} (\${d.specialty})</div>
-                    </label>\`
-                ).join('');
-            } else {
-                const message = dRes.message || 'Dentist information is temporarily unavailable.';
-                document.getElementById('dentists-grid').innerHTML = \`<div class="clay-card" role="status"><h3>Our specialists are temporarily unavailable</h3><p style="margin-top:10px;">\${message}</p><button class="clay-btn" style="margin-top:16px;" onclick="init()">Try again</button></div>\`;
-                document.getElementById('b-dentists').innerHTML = \`<p role="status">\${message}</p>\`;
-            }
-            lucide.createIcons();
-        }
-
-        function openBooking(preselectService = null) {
-            document.getElementById('booking-modal').classList.add('active');
-            if (preselectService) {
-                const radio = document.querySelector(\`input[name="service"][value="\${preselectService}"]\`);
-                if(radio) radio.checked = true;
-            }
-        }
-        function closeBooking() { document.getElementById('booking-modal').classList.remove('active'); setTimeout(()=> { document.querySelectorAll('.step').forEach(s => s.classList.remove('active')); document.getElementById('step1').classList.add('active'); document.getElementById('booking-form').reset(); }, 300); }
-
-        function nextStep(current) {
-            if (current === 1) {
-                const s = document.querySelector('input[name="service"]:checked');
-                if (!s) return alert('Please select a service');
-                selectedService = s.value;
-            }
-            if (current === 2) {
-                const d = document.querySelector('input[name="dentist"]:checked');
-                if (!d) return alert('Please select a dentist');
-                selectedDentist = d.value;
-            }
-            if (current === 3) {
-                if (!document.getElementById('b-date').value || !document.getElementById('b-time').value) return alert('Please select date and time');
-            }
-            document.getElementById(\`step\${current}\`).classList.remove('active');
-            document.getElementById(\`step\${current+1}\`).classList.add('active');
-        }
-
-        function prevStep(current) {
-            document.getElementById(\`step\${current}\`).classList.remove('active');
-            document.getElementById(\`step\${current-1}\`).classList.add('active');
-        }
-
-        async function fetchSlots() {
-            const date = document.getElementById('b-date').value;
-            if(!date || !selectedDentist) return;
-            const res = await fetch(\`/api/availability?date=\${date}&dentistId=\${selectedDentist}\`).then(r => r.json());
-            if (res.success) {
-                const container = document.getElementById('b-slots');
-                container.innerHTML = res.data.length ? res.data.map(t => \`<div class="time-slot" onclick="selectTime(this, '\${t}')">\${t}</div>\`).join('') : '<p>No slots available on this date.</p>';
-            }
-        }
-
-        function selectTime(el, time) {
-            document.querySelectorAll('.time-slot').forEach(n => n.classList.remove('selected'));
-            el.classList.add('selected');
-            document.getElementById('b-time').value = time;
-        }
-
-        document.getElementById('booking-form').onsubmit = async (e) => {
-            e.preventDefault();
-            const btn = document.getElementById('b-submit'); btn.innerText = 'Processing...'; btn.disabled = true;
-            
-            const payload = {
-                serviceId: selectedService, dentistId: selectedDentist,
-                date: document.getElementById('b-date').value, time: document.getElementById('b-time').value,
-                patientName: document.getElementById('b-name').value, email: document.getElementById('b-email').value, phone: document.getElementById('b-phone').value
-            };
-            
-            const res = await fetch('/api/appointments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(r => r.json());
-            
-            btn.innerText = 'Confirm Booking'; btn.disabled = false;
-            if (res.success) {
-                document.getElementById('step4').classList.remove('active');
-                document.getElementById('step5').classList.add('active');
-                document.getElementById('b-ref').innerText = res.data.reference;
-            } else { alert(res.message || 'Error occurred'); }
-        };
-
-        loadClinicSettings();
-        init();
-    </script>
-</body>
-</html>`);
-});
+app.get('/', (req, res) => res.send(frontendHTML));
 
 // Vercel Serverless Export / Local Fallback
 if (require.main === module) {
