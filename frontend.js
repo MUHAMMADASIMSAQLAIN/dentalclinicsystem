@@ -398,7 +398,8 @@ module.exports = `<!DOCTYPE html>
         }
         .section-title { font-size: clamp(1.85rem, 3.2vw, 2.55rem); margin-bottom: 10px; }
         .section-sub { color: var(--ink-soft); font-size: 0.98rem; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 26px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 26px; }
+        #dentists-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 
         /* Service Cards */
         .service-card { display: flex; flex-direction: column; }
@@ -445,7 +446,7 @@ module.exports = `<!DOCTYPE html>
             border: 4px solid #fff;
             box-shadow: 0 12px 26px rgba(109, 93, 246, 0.25);
         }
-        .dentist-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .dentist-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
         .specialty-pill {
             display: inline-block;
             background: var(--mint-soft);
@@ -483,7 +484,7 @@ module.exports = `<!DOCTYPE html>
             object-fit: cover;
         }
         .compare-before {
-            filter: sepia(0.28) saturate(0.75) brightness(0.86) contrast(0.95);
+            filter: sepia(0.46) saturate(0.88) brightness(0.87) contrast(0.95);
             clip-path: inset(0 50% 0 0);
         }
         .compare-badge {
@@ -970,8 +971,8 @@ module.exports = `<!DOCTYPE html>
                 <button type="button" class="btn btn-primary" onclick="openBooking()">Book a Smile Consultation</button>
             </div>
             <div class="compare-box">
-                <img class="compare-img" src="https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=900&q=85" alt="Brightened smile preview">
-                <img class="compare-img compare-before" id="compare-before" src="https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=900&q=85" alt="Before brightening tone preview">
+                <img class="compare-img" src="/assets/smile_showcase.jpg" alt="Brightened smile preview">
+                <img class="compare-img compare-before" id="compare-before" src="/assets/smile_showcase.jpg" alt="Before brightening tone preview">
                 <span class="compare-badge left">Before Tone</span>
                 <span class="compare-badge right">Studio Glow</span>
                 <div class="compare-line" id="compare-line"></div>
@@ -1193,7 +1194,28 @@ module.exports = `<!DOCTYPE html>
         const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         const safeUrl = u => {
             const s = String(u || '').trim();
-            return /^(https?:\\/\\/|\\/api\\/images\\/)/i.test(s) ? s : '';
+            return /^(https?:\\/\\/|\\/api\\/images\\/|\\/assets\\/)/i.test(s) ? s : '';
+        };
+        const isLowResHotlink = u => /encrypted-tbn0|gstatic\\.com|vecteezy\\.com/i.test(String(u || ''));
+        const resolveServiceImage = s => {
+            const raw = safeUrl(s && s.imageUrl);
+            const name = String(s && s.name || '').toLowerCase();
+            if (!raw || isLowResHotlink(raw)) {
+                if (/whiten|bright|polish|bleach|smile/.test(name)) return '/assets/service_whitening.jpg';
+                if (/root|canal|rct|endo|implant|surg/.test(name)) return '/assets/service_root_canal.jpg';
+                return '/assets/service_consultation.jpg';
+            }
+            return raw;
+        };
+        const resolveDentistImage = d => {
+            const raw = safeUrl(d && d.imageUrl);
+            const name = String(d && d.name || '').toLowerCase();
+            if (/\\basim\\b/.test(name)) return '/assets/dentist_asim.jpg';
+            if (/\\bhamza\\b/.test(name)) return '/assets/dentist_hamza.jpg';
+            if (/\\bdost\\b/.test(name)) return '/assets/dentist_senior.jpg';
+            if (/\\bali\\b/.test(name)) return '/assets/dentist_ali.jpg';
+            if (!raw || isLowResHotlink(raw)) return '/assets/dentist_asim.jpg';
+            return raw;
         };
         const getLocalToday = () => {
             const d = new Date();
@@ -1487,7 +1509,7 @@ module.exports = `<!DOCTYPE html>
                 document.getElementById('footer-clinic-name').textContent = name;
                 document.getElementById('footer-copyright-name').textContent = name;
                 const logo = safeUrl(c.logoUrl);
-                if (logo) {
+                if (logo && !isLowResHotlink(logo)) {
                     document.getElementById('clinic-brand').innerHTML =
                         '<img src="' + escapeHtml(logo) + '" alt="" style="height:36px;max-width:130px;object-fit:contain;border-radius:8px;" onerror="this.remove()">' +
                         '<span id="clinic-brand-name">' + escapeHtml(name) + '</span>';
@@ -1507,7 +1529,7 @@ module.exports = `<!DOCTYPE html>
                 if (sRes.success && Array.isArray(sRes.data)) {
                     servicesCache = sRes.data;
                     document.getElementById('services-grid').innerHTML = servicesCache.length ? servicesCache.map(s => {
-                        const img = safeUrl(s.imageUrl);
+                        const img = resolveServiceImage(s);
                         return \`<div class="card-3d service-card">
                             <div class="service-media">
                                 \${img ? \`<img src="\${escapeHtml(img)}" alt="\${escapeHtml(s.name)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'">\`
@@ -1546,7 +1568,7 @@ module.exports = `<!DOCTYPE html>
                 if (dRes.success && Array.isArray(dRes.data)) {
                     dentistsCache = dRes.data;
                     document.getElementById('dentists-grid').innerHTML = dentistsCache.length ? dentistsCache.map(d => {
-                        const img = safeUrl(d.imageUrl);
+                        const img = resolveDentistImage(d);
                         return \`<div class="card-3d" style="text-align:center;">
                             <div class="dentist-avatar">
                                 \${img ? \`<img src="\${escapeHtml(img)}" alt="\${escapeHtml(d.name)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'">\`

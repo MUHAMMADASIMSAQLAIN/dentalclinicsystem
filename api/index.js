@@ -1,3 +1,5 @@
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const { MongoClient, ObjectId } = require('mongodb');
 const bcrypt = require('bcrypt');
@@ -360,6 +362,30 @@ app.patch('/api/admin/appointments/:id/status', requireAdmin, async (req, res) =
 
 app.get('/api/admin/patients', requireAdmin, async (req, res) => {
     try { const db = await connectDB(); const p = await db.collection('patients').find().sort({createdAt: -1}).limit(50).toArray(); res.json({ success: true, data: p }); } catch(e) { res.status(500).json({success:false}); }
+});
+
+// ==========================================
+// STATIC CURATED STUDIO ASSETS
+// ==========================================
+const ASSETS_DIR = path.join(__dirname, '..', 'assets');
+const ALLOWED_ASSETS = new Set([
+    'service_consultation.jpg',
+    'service_whitening.jpg',
+    'service_root_canal.jpg',
+    'smile_showcase.jpg',
+    'dentist_asim.jpg',
+    'dentist_hamza.jpg',
+    'dentist_senior.jpg',
+    'dentist_ali.jpg'
+]);
+app.get('/assets/:file', (req, res) => {
+    const file = String(req.params.file || '');
+    if (!ALLOWED_ASSETS.has(file)) return res.status(404).end();
+    const filePath = path.join(ASSETS_DIR, file);
+    if (!fs.existsSync(filePath)) return res.status(404).end();
+    res.set('Content-Type', 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(filePath);
 });
 
 // ==========================================
