@@ -337,8 +337,8 @@ module.exports = `<!DOCTYPE html>
             flex-wrap: wrap;
             margin-bottom: 16px;
         }
-        .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 380px; }
-        .search-wrap i { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--ivory-muted); pointer-events: none; }
+        .search-wrap { position: relative; flex: 1; min-width: 220px; max-width: 360px; }
+        .search-wrap i, .search-wrap svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--ivory-muted); pointer-events: none; width: 15px; height: 15px; }
         .search-wrap .lux-input { padding-left: 38px; margin-bottom: 0; }
         .filter-pills { display: flex; gap: 8px; flex-wrap: wrap; }
         .pill {
@@ -358,20 +358,20 @@ module.exports = `<!DOCTYPE html>
 
         /* Tables */
         .table-wrap { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
         th {
-            padding: 12px 14px;
+            padding: 11px 10px;
             text-align: left;
-            font-size: 0.64rem;
+            font-size: 0.62rem;
             font-weight: 500;
-            letter-spacing: 0.2em;
+            letter-spacing: 0.16em;
             text-transform: uppercase;
             color: var(--gold);
             border-bottom: 1px solid var(--line);
             white-space: nowrap;
         }
         td {
-            padding: 14px;
+            padding: 12px 10px;
             border-bottom: 1px solid var(--line-soft);
             color: var(--ivory-soft);
             vertical-align: middle;
