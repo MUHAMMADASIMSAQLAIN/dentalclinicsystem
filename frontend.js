@@ -457,6 +457,7 @@ module.exports = `<!DOCTYPE html>
         .dentist-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
         .specialty-pill {
             display: inline-block;
+            align-self: center;
             background: var(--mint-soft);
             color: #065F46;
             font-weight: 700;
