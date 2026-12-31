@@ -403,20 +403,26 @@ module.exports = `<!DOCTYPE html>
         /* CRM Kanban Pipeline */
         .kanban-grid {
             display: grid;
-            grid-template-columns: repeat(4, minmax(230px, 1fr));
-            gap: 16px;
-            overflow-x: auto;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 12px;
             padding-bottom: 8px;
+        }
+        @media (max-width: 1120px) {
+            .kanban-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 640px) {
+            .kanban-grid { grid-template-columns: 1fr; }
         }
         .kanban-col {
             background: #0A0908;
             border: 1px solid var(--line);
-            border-radius: 18px;
-            padding: 16px;
+            border-radius: 16px;
+            padding: 12px;
             min-height: 360px;
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
+            min-width: 0;
         }
         .kanban-head {
             display: flex;
