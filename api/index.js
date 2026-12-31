@@ -329,7 +329,7 @@ app.get('/api/admin/me', requireAdmin, (req, res) => res.json({ success: true })
 app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
     try {
         const db = await connectDB();
-        const [total, pending, confirmed, completed, cancelled, patients, totalMessages, unreadMessages, apptsForRev, recentAppointments] = await Promise.all([
+        const [total, pending, confirmed, completed, cancelled, patients, totalMessages, unreadMessages, apptsAll, recentAppointments, demoCount, allMsgs, followUpsRaw] = await Promise.all([
             db.collection('appointments').countDocuments(),
             db.collection('appointments').countDocuments({ status: 'pending' }),
             db.collection('appointments').countDocuments({ status: 'confirmed' }),
@@ -338,17 +338,79 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
             db.collection('patients').countDocuments(),
             db.collection('contactMessages').countDocuments(),
             db.collection('contactMessages').countDocuments({ status: 'unread' }),
-            db.collection('appointments').find({}, { projection: { priceSnapshot: 1, status: 1 } }).toArray(),
-            db.collection('appointments').find().sort({ createdAt: -1 }).limit(6).toArray()
+            db.collection('appointments').find({}, { projection: { priceSnapshot: 1, status: 1, serviceName: 1, startTime: 1, createdAt: 1 } }).toArray(),
+            db.collection('appointments').find().sort({ createdAt: -1 }).limit(8).toArray(),
+            db.collection('patients').countDocuments({ isDemo: true }),
+            db.collection('contactMessages').find({}, { projection: { topic: 1, message: 1, status: 1 } }).toArray(),
+            db.collection('patients').find({ followUpDate: { $exists: true, $ne: '' } }).sort({ followUpDate: 1 }).limit(6).toArray()
         ]);
         let confirmedRevenue = 0;
         let pendingRevenue = 0;
-        for (const a of apptsForRev) {
-            const p = Number(a.priceSnapshot || 0);
-            if (!Number.isFinite(p)) continue;
-            if (a.status === 'confirmed' || a.status === 'completed') confirmedRevenue += p;
-            else if (a.status === 'pending') pendingRevenue += p;
+        let paidCount = 0;
+        const serviceMap = new Map();
+
+        // Build 6-month rolling buckets
+        const monthBuckets = [];
+        const bucketMap = new Map();
+        const now = new Date();
+        for (let i = 5; i >= 0; i--) {
+            const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+            const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+            const label = d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+            const obj = { key, label, revenue: 0, bookings: 0 };
+            monthBuckets.push(obj);
+            bucketMap.set(key, obj);
         }
+
+        for (const a of apptsAll) {
+            const p = Number(a.priceSnapshot || 0);
+            const validP = Number.isFinite(p) ? p : 0;
+            if (a.status === 'confirmed' || a.status === 'completed') {
+                confirmedRevenue += validP;
+                paidCount++;
+            } else if (a.status === 'pending') pendingRevenue += validP;
+
+            const sName = String(a.serviceName || 'General Care').trim();
+            const cur = serviceMap.get(sName) || { name: sName, count: 0, revenue: 0 };
+            cur.count++;
+            if (a.status === 'confirmed' || a.status === 'completed') cur.revenue += validP;
+            serviceMap.set(sName, cur);
+
+            const dt = new Date(a.startTime || a.createdAt || Date.now());
+            if (!Number.isNaN(dt.getTime())) {
+                const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+                const b = bucketMap.get(key);
+                if (b) {
+                    b.bookings++;
+                    if (a.status === 'confirmed' || a.status === 'completed') b.revenue += validP;
+                }
+            }
+        }
+
+        const serviceBreakdown = Array.from(serviceMap.values()).sort((x, y) => y.count - x.count).slice(0, 6);
+
+        const topicCounts = new Map();
+        for (const m of allMsgs) {
+            let t = m.topic ? String(m.topic) : '';
+            if (!t) {
+                const txt = String(m.message || '').toLowerCase();
+                if (/whiten|bright|stain/.test(txt)) t = 'Teeth Whitening';
+                else if (/align|brace|invisalign/.test(txt)) t = 'Aligners & Braces';
+                else if (/root|rct|pain|ache/.test(txt)) t = 'Root Canal';
+                else if (/implant|crown|missing/.test(txt)) t = 'Implants & Crowns';
+                else if (/price|cost|fee|package/.test(txt)) t = 'Pricing & Packages';
+                else if (/emergency|swell|bleed/.test(txt)) t = 'Emergency Care';
+                else if (/scale|polish|clean|gum/.test(txt)) t = 'Scaling & Polishing';
+                else if (/veneer|smile|makeover/.test(txt)) t = 'Veneers & Smile';
+                else t = 'General Inquiry';
+            }
+            topicCounts.set(t, (topicCounts.get(t) || 0) + 1);
+        }
+        const queryTopics = Array.from(topicCounts.entries()).map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count).slice(0, 8);
+
+        const conversionRate = total > 0 ? Math.round(((confirmed + completed) / total) * 100) : 0;
+        const avgTicket = paidCount > 0 ? Math.round(confirmedRevenue / paidCount) : 0;
+
         res.json({
             success: true,
             data: {
@@ -362,10 +424,184 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res) => {
                 unreadMessages,
                 confirmedRevenue,
                 pendingRevenue,
+                conversionRate,
+                avgTicket,
+                demoCount,
+                monthlyTrend: monthBuckets,
+                serviceBreakdown,
+                queryTopics,
+                followUpsDue: followUpsRaw,
                 recentAppointments
             }
         });
     } catch (e) { res.status(500).json({ success: false }); }
+});
+
+// Protected Sample Demo Data Generator (40 diverse clients, appointments & queries)
+app.post('/api/admin/seed-demo', requireAdmin, async (req, res) => {
+    try {
+        const db = await connectDB();
+        const existing = await db.collection('patients').countDocuments({ isDemo: true });
+        if (existing >= 40) {
+            return res.json({ success: true, message: '40 sample demo clients are already loaded.', alreadyLoaded: true, count: existing });
+        }
+        if (existing > 0) {
+            await Promise.all([
+                db.collection('patients').deleteMany({ isDemo: true }),
+                db.collection('appointments').deleteMany({ isDemo: true }),
+                db.collection('contactMessages').deleteMany({ isDemo: true })
+            ]);
+        }
+        const services = await db.collection('services').find({ active: true }).toArray();
+        const dentists = await db.collection('dentists').find({ active: true }).toArray();
+        const fallbackServices = services.length ? services : [
+            { _id: new ObjectId(), name: 'General Consultation', price: 2500 },
+            { _id: new ObjectId(), name: 'Teeth Whitening', price: 15000 },
+            { _id: new ObjectId(), name: 'Root Canal', price: 8000 }
+        ];
+        const fallbackDentists = dentists.length ? dentists : [
+            { _id: new ObjectId(), name: 'Dr. Ayesha Malik' },
+            { _id: new ObjectId(), name: 'Dr. Hamza Ahmed' }
+        ];
+
+        const clients = [
+            ['Amina Tariq', 'amina.tariq@example.pk', '03001122001', 'vip', 'Teeth Whitening', 'Interested in bridal laser whitening package before next month wedding.'],
+            ['Bilal Ahmed Khan', 'bilal.khan@example.pk', '03211122002', 'active', 'Aligners & Braces', 'Asking about invisible aligner cost and monthly installment plan for adults.'],
+            ['Hira Mahmood', 'hira.mahmood@example.pk', '03331122003', 'lead', 'Veneers & Smile', 'Looking for 6 upper ceramic veneers quote and digital smile preview session.'],
+            ['Usman Farooq', 'usman.farooq@example.pk', '03121122004', 'active', 'Root Canal', 'Experiencing cold sensitivity in lower molar for 5 days, needs painless RCT.'],
+            ['Sana Khalid', 'sana.khalid@example.pk', '03011122005', 'vip', 'Teeth Whitening', 'Follow-up after laser whitening session; asking about sensitivity gel care.'],
+            ['Zainab Raza', 'zainab.raza@example.pk', '03451122006', 'lead', 'Pricing & Packages', 'Could you share family dental checkup package rates for 4 members?'],
+            ['Hamza Qureshi', 'hamza.qureshi@example.pk', '03021122007', 'active', 'Implants & Crowns', 'Missing one upper premolar, inquiring about titanium implant timeline.'],
+            ['Ayesha Siddiqui', 'ayesha.siddiqui@example.pk', '03221122008', 'vip', 'Veneers & Smile', 'Wants a natural-shade porcelain veneer consultation next Saturday.'],
+            ['Faisal Nawaz', 'faisal.nawaz@example.pk', '03341122009', 'active', 'Scaling & Polishing', 'Routine 6-month ultrasonic scaling and gum checkup appointment needed.'],
+            ['Maryam Nadeem', 'maryam.nadeem@example.pk', '03151122010', 'lead', 'Kids Dentistry', 'Looking for gentle pediatric dental checkup for my 7-year-old son.'],
+            ['Omar Hayat', 'omar.hayat@example.pk', '03031122011', 'active', 'Root Canal', 'Old filling chipped while eating; wondering if root canal or crown is needed.'],
+            ['Maham Javed', 'maham.javed@example.pk', '03461122012', 'vip', 'Aligners & Braces', 'Completed 3D scan consultation; ready to confirm clear aligner fabrication.'],
+            ['Saad Mansoor', 'saad.mansoor@example.pk', '03231122013', 'lead', 'Weekend Booking', 'Do you offer Sunday morning slots for consultations near Bahria Town?'],
+            ['Noor Fatima', 'noor.fatima@example.pk', '03351122014', 'active', 'Teeth Whitening', 'Coffee staining on front teeth, comparing polishing vs laser whitening.'],
+            ['Kamran Ashraf', 'kamran.ashraf@example.pk', '03161122015', 'inactive', 'Pricing & Packages', 'Requested full zirconia crown pricing estimate for overseas family visit.'],
+            ['Iqra Shahbaz', 'iqra.shahbaz@example.pk', '03041122016', 'lead', 'Emergency Care', 'Mild gum swelling near back wisdom tooth, need earliest doctor review.'],
+            ['Taimoor Hassan', 'taimoor.hassan@example.pk', '03471122017', 'active', 'Implants & Crowns', 'Needs consultation on replacing two older metal crowns with zirconia.'],
+            ['Eman Zafar', 'eman.zafar@example.pk', '03241122018', 'vip', 'Veneers & Smile', 'Referred by a friend for subtle gap closure and shade brightening.'],
+            ['Hassan Raza', 'hassan.raza@example.pk', '03361122019', 'active', 'Scaling & Polishing', 'Bleeding gums while brushing; wants periodontal evaluation and deep clean.'],
+            ['Fatima Noor', 'fatima.noor@example.pk', '03171122020', 'lead', 'Aligners & Braces', 'Teenager orthodontic braces options — ceramic vs metal vs clear aligners?'],
+            ['Ali Haider', 'ali.haider@example.pk', '03051122021', 'active', 'Root Canal', 'Sharp pain when biting on upper right tooth since last night.'],
+            ['Sadia Akram', 'sadia.akram@example.pk', '03481122022', 'lead', 'Pricing & Packages', 'Do you accept corporate insurance reimbursement receipts for RCT?'],
+            ['Waqas Butt', 'waqas.butt@example.pk', '03251122023', 'active', 'Teeth Whitening', 'Preparing for corporate conference; looking for 1-visit whitening.'],
+            ['Rida Batool', 'rida.batool@example.pk', '03371122024', 'vip', 'Veneers & Smile', 'Booking full smile makeover assessment including shade guide review.'],
+            ['Salman Mirza', 'salman.mirza@example.pk', '03181122025', 'inactive', 'Weekend Booking', 'Can I reschedule my routine checkup to next Friday evening slot?'],
+            ['Areeba Saleem', 'areeba.saleem@example.pk', '03061122026', 'lead', 'Kids Dentistry', 'First dental visit for 5-year-old daughter — asking for female dentist.'],
+            ['Junaid Iqbal', 'junaid.iqbal@example.pk', '03491122027', 'active', 'Implants & Crowns', 'Inquiring about single-tooth implant healing period and warranty.'],
+            ['Hafsa Anwar', 'hafsa.anwar@example.pk', '03261122028', 'active', 'Scaling & Polishing', 'Wants quick lunch-hour polishing before Eid family gathering.'],
+            ['Danish Mehmood', 'danish.mehmood@example.pk', '03381122029', 'lead', 'Emergency Care', 'Lower wisdom tooth discomfort radiating to jaw, requesting urgent check.'],
+            ['Mehwish Zahid', 'mehwish.zahid@example.pk', '03191122030', 'vip', 'Aligners & Braces', 'Second refinement tray checkup for invisible aligner treatment.'],
+            ['Arsalan Malik', 'arsalan.malik@example.pk', '03071122031', 'active', 'Root Canal', 'Follow-up after single-visit RCT to schedule final crown placement.'],
+            ['Kinza Rehman', 'kinza.rehman@example.pk', '03401122032', 'lead', 'Teeth Whitening', 'Sensitive teeth — is in-office laser whitening safe for enamel?'],
+            ['Fahad Sheikh', 'fahad.sheikh@example.pk', '03271122033', 'active', 'Scaling & Polishing', 'Annual dental checkup plus X-ray screening for two adults.'],
+            ['Sumbal Tariq', 'sumbal.tariq@example.pk', '03391122034', 'lead', 'Pricing & Packages', 'Looking for detailed treatment plan estimate for crown + scaling.'],
+            ['Nabeel Ahmed', 'nabeel.ahmed@example.pk', '03111122035', 'active', 'Implants & Crowns', 'Comparing dental bridge vs implant longevity with specialist.'],
+            ['Laiba Imran', 'laiba.imran@example.pk', '03081122036', 'vip', 'Veneers & Smile', 'Requesting evening consultation for no-prep cosmetic veneers.'],
+            ['Kashif Mahmood', 'kashif.mahmood@example.pk', '03411122037', 'inactive', 'Weekend Booking', 'Interested in morning slots after returning from Lahore trip.'],
+            ['Zoya Khan', 'zoya.khan@example.pk', '03281122038', 'lead', 'Aligners & Braces', 'How many months does mild lower crowding aligner plan typically take?'],
+            ['Adeel Riaz', 'adeel.riaz@example.pk', '03311122039', 'active', 'Root Canal', 'Crown came loose over the weekend, needs re-cementing evaluation.'],
+            ['Hina Aslam', 'hina.aslam@example.pk', '03131122040', 'lead', 'Kids Dentistry', 'Asking about fluoride protection and cavity sealing for school kids.'],
+        ];
+
+        const now = new Date();
+        const patientDocs = [];
+        const apptDocs = [];
+        const msgDocs = [];
+        const statusCycle = ['completed', 'completed', 'confirmed', 'pending', 'completed', 'confirmed', 'cancelled', 'pending'];
+        const msgStatusCycle = ['unread', 'contacted', 'resolved', 'unread', 'contacted', 'resolved', 'unread', 'contacted'];
+        const notesPool = [
+            'Prefers evening appointments after 5 PM.',
+            'Requested WhatsApp reminder 1 day prior.',
+            'Price-sensitive; offered phased plan.',
+            'High-value cosmetic lead — follow up promptly.',
+            'Confirmed comfort with female specialist.',
+            'Returning client; very satisfied with last visit.',
+            'Needs follow-up call regarding X-ray quote.',
+            'Asked for installment breakdown on aligners.'
+        ];
+
+        for (let i = 0; i < clients.length; i++) {
+            const [name, email, phone, stage, topic, message] = clients[i];
+            const pid = new ObjectId();
+            const monthsAgo = i % 6; // spreads evenly across last 6 months!
+            const dayOffset = (i % 18) + 2;
+            const created = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthsAgo, Math.min(27, dayOffset), 10 + (i % 8), (i % 2) * 30));
+
+            const followDate = (stage === 'lead' || stage === 'vip' || i % 3 === 0)
+                ? new Date(Date.now() + ((i % 9) - 2) * 86400000).toISOString().slice(0, 10)
+                : '';
+
+            patientDocs.push({
+                _id: pid,
+                name, email, phone, stage,
+                followUpDate: followDate,
+                notes: notesPool[i % notesPool.length],
+                isDemo: true,
+                createdAt: created,
+                updatedAt: created
+            });
+
+            const svc = fallbackServices[i % fallbackServices.length];
+            const doc = fallbackDentists[i % fallbackDentists.length];
+            const st = i < 6 ? (i % 2 === 0 ? 'pending' : 'confirmed') : statusCycle[i % statusCycle.length];
+            const apptTime = st === 'pending' || st === 'confirmed'
+                ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1 + (i % 10), 10 + (i % 8), (i % 2) * 30))
+                : created;
+            const ref = 'BK-' + (100000 + i * 7919).toString(36).toUpperCase().slice(-6).padStart(6, 'X');
+
+            apptDocs.push({
+                reference: ref,
+                patientId: pid,
+                patientName: name,
+                patientEmail: email,
+                patientPhone: phone,
+                serviceId: svc._id,
+                serviceName: svc.name,
+                priceSnapshot: Number(svc.price || 5000),
+                dentistId: doc._id,
+                dentistName: doc.name,
+                startTime: apptTime,
+                status: st,
+                isDemo: true,
+                createdAt: created
+            });
+
+            msgDocs.push({
+                name, email, phone, topic, message,
+                status: msgStatusCycle[i % msgStatusCycle.length],
+                isDemo: true,
+                createdAt: created
+            });
+        }
+
+        await Promise.all([
+            db.collection('patients').insertMany(patientDocs),
+            db.collection('appointments').insertMany(apptDocs),
+            db.collection('contactMessages').insertMany(msgDocs)
+        ]);
+        res.json({ success: true, message: 'Loaded 40 sample clients, 40 appointments, and 40 diverse inquiries.', count: 40 });
+    } catch (e) {
+        console.error('[seed-demo]', e);
+        res.status(500).json({ success: false, message: 'Could not load sample demo data.' });
+    }
+});
+
+app.delete('/api/admin/seed-demo', requireAdmin, async (req, res) => {
+    try {
+        const db = await connectDB();
+        const [p, a, m] = await Promise.all([
+            db.collection('patients').deleteMany({ isDemo: true }),
+            db.collection('appointments').deleteMany({ isDemo: true }),
+            db.collection('contactMessages').deleteMany({ isDemo: true })
+        ]);
+        res.json({ success: true, message: `Cleared ${p.deletedCount} sample clients, ${a.deletedCount} bookings, and ${m.deletedCount} inquiries.` });
+    } catch (e) {
+        res.status(500).json({ success: false, message: 'Could not clear sample data.' });
+    }
 });
 
 app.get('/api/admin/appointments', requireAdmin, async (req, res) => {

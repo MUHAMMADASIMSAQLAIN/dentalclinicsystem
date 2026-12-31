@@ -326,7 +326,64 @@ module.exports = `<!DOCTYPE html>
         }
 
         .charts-grid { display: grid; grid-template-columns: 1.35fr 0.65fr; gap: 18px; margin-bottom: 22px; }
-        .chart-box { height: 280px; position: relative; }
+        .charts-grid-even { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 22px; }
+        .chart-box { height: 270px; position: relative; }
+
+        /* Executive Greeting Banner */
+        .hero-banner {
+            background:
+                radial-gradient(ellipse at 92% 15%, rgba(200, 164, 100, 0.2) 0%, transparent 52%),
+                linear-gradient(135deg, #160C0E 0%, #0E0C0A 62%, #0B0908 100%);
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            padding: 26px 28px;
+            margin-bottom: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .hero-banner h2 { font-size: 2.05rem; line-height: 1.1; margin-bottom: 6px; }
+        .hero-banner p { font-size: 0.86rem; color: var(--ivory-soft); }
+        .banner-pills { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+        .meta-chip {
+            display: inline-flex; align-items: center; gap: 7px;
+            padding: 6px 12px; border-radius: 999px;
+            background: rgba(200, 164, 100, 0.08);
+            border: 1px solid rgba(200, 164, 100, 0.28);
+            font-size: 0.72rem; letter-spacing: 0.08em; color: var(--gold-bright);
+        }
+        .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.8); }
+        .banner-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+        /* Topic progress bars & follow-up list */
+        .topic-row { margin-bottom: 13px; }
+        .topic-row:last-child { margin-bottom: 0; }
+        .topic-meta { display: flex; justify-content: space-between; font-size: 0.82rem; margin-bottom: 6px; color: var(--ivory-soft); }
+        .topic-meta strong { color: var(--ivory); font-weight: 500; }
+        .topic-track { height: 7px; border-radius: 999px; background: rgba(239, 230, 215, 0.07); overflow: hidden; }
+        .topic-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8F6D39, #C8A464, #E4C992); transition: width 0.5s var(--ease); }
+
+        .followup-item {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 12px 0; border-bottom: 1px solid var(--line-soft);
+        }
+        .followup-item:last-child { border-bottom: 0; }
+        .followup-item strong { display: block; font-size: 0.88rem; color: var(--ivory); }
+        .followup-item small { font-size: 0.75rem; color: var(--ivory-muted); }
+
+        .kpi-card { position: relative; overflow: hidden; }
+        .kpi-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, rgba(200, 164, 100, 0.75), transparent);
+            opacity: 0.7;
+        }
+        .topic-pill {
+            display: inline-block; font-size: 0.62rem; letter-spacing: 0.12em; text-transform: uppercase;
+            color: var(--gold-bright); border: 1px solid rgba(200, 164, 100, 0.3);
+            background: rgba(200, 164, 100, 0.08); padding: 3px 9px; border-radius: 999px; margin-bottom: 5px;
+        }
 
         /* Filter Toolbar */
         .toolbar {
@@ -528,7 +585,7 @@ module.exports = `<!DOCTYPE html>
         /* Responsive */
         @media (max-width: 1120px) {
             .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .charts-grid { grid-template-columns: 1fr; }
+            .charts-grid, .charts-grid-even { grid-template-columns: 1fr; }
         }
         @media (max-width: 860px) {
             body { flex-direction: column; }
@@ -619,19 +676,59 @@ module.exports = `<!DOCTYPE html>
         <main class="content">
             <!-- 1. EXECUTIVE OVERVIEW -->
             <section id="dash" class="view">
+                <div class="hero-banner">
+                    <div>
+                        <div class="banner-pills" style="margin-top:0;margin-bottom:10px;">
+                            <span class="meta-chip"><span class="live-dot"></span> Live MongoDB Sync</span>
+                            <span class="meta-chip" id="banner-conv">Conversion: —%</span>
+                            <span class="meta-chip" id="banner-avg">Avg. Value: PKR —</span>
+                        </div>
+                        <h2 id="dash-greeting">Welcome to SmileCraft Atelier</h2>
+                        <p id="dash-subtitle">Executive overview of bookings, patient pipeline, revenue trend, and inquiries.</p>
+                    </div>
+                    <div class="banner-actions">
+                        <button type="button" class="btn btn-gold btn-xs" id="seed-demo-btn"><i data-lucide="database" class="ico-sm"></i> Load 40 Demo Clients</button>
+                        <button type="button" class="btn btn-danger btn-xs hidden" id="clear-demo-btn"><i data-lucide="trash-2" class="ico-sm"></i> Clear Demo Data</button>
+                    </div>
+                </div>
+
                 <div class="kpi-grid" id="stats-grid">
                     <div class="kpi-card"><div><div class="kpi-label">Loading...</div><div class="kpi-value">&mdash;</div></div></div>
                 </div>
+
                 <div class="charts-grid">
                     <div class="panel" style="margin-bottom:0;">
-                        <div class="panel-head"><h3>Appointments by Status</h3><span class="badge confirmed">Live Data</span></div>
-                        <div class="chart-box"><canvas id="apptChart"></canvas></div>
+                        <div class="panel-head"><h3>6-Month Revenue Trend</h3><span class="badge confirmed">PKR</span></div>
+                        <div class="chart-box"><canvas id="trendChart"></canvas></div>
                     </div>
                     <div class="panel" style="margin-bottom:0;">
                         <div class="panel-head"><h3>Pipeline Mix</h3></div>
                         <div class="chart-box"><canvas id="mixChart"></canvas></div>
                     </div>
                 </div>
+
+                <div class="charts-grid-even" style="margin-top:22px;">
+                    <div class="panel" style="margin-bottom:0;">
+                        <div class="panel-head"><h3>Appointments by Status</h3><span class="badge pending">Live Breakdown</span></div>
+                        <div class="chart-box"><canvas id="apptChart"></canvas></div>
+                    </div>
+                    <div class="panel" style="margin-bottom:0;">
+                        <div class="panel-head"><h3>Top Treatments Demand</h3></div>
+                        <div class="chart-box"><canvas id="serviceChart"></canvas></div>
+                    </div>
+                </div>
+
+                <div class="charts-grid-even" style="margin-top:22px;">
+                    <div class="panel" style="margin-bottom:0;">
+                        <div class="panel-head"><h3>Client Query Topics</h3><button type="button" class="btn btn-outline btn-xs" onclick="goView('messages')">Open Inquiries</button></div>
+                        <div id="topics-list"><div class="empty-state">No inquiries yet.</div></div>
+                    </div>
+                    <div class="panel" style="margin-bottom:0;">
+                        <div class="panel-head"><h3>Upcoming Follow-Ups</h3><button type="button" class="btn btn-outline btn-xs" onclick="goView('patients')">Patients CRM</button></div>
+                        <div id="followups-list"><div class="empty-state">No follow-ups scheduled yet.</div></div>
+                    </div>
+                </div>
+
                 <div class="panel" style="margin-top:22px;">
                     <div class="panel-head">
                         <h3>Recent Booking Requests</h3>
@@ -708,6 +805,10 @@ module.exports = `<!DOCTYPE html>
             <section id="messages" class="view hidden">
                 <div class="panel">
                     <div class="toolbar">
+                        <div class="search-wrap">
+                            <i data-lucide="search" class="ico-sm"></i>
+                            <input type="text" class="lux-input" id="msg-search" placeholder="Search client, topic, email, or query text...">
+                        </div>
                         <div class="filter-pills" id="msg-filters">
                             <button type="button" class="pill active" data-filter="all">All</button>
                             <button type="button" class="pill" data-filter="unread">Unread</button>
@@ -717,7 +818,7 @@ module.exports = `<!DOCTYPE html>
                     </div>
                     <div class="table-wrap">
                         <table>
-                            <thead><tr><th>From</th><th>Contact</th><th>Message</th><th>Received</th><th>Status</th><th>Actions</th></tr></thead>
+                            <thead><tr><th>From</th><th>Contact</th><th>Query / Topic</th><th>Received</th><th>Status</th><th>Actions</th></tr></thead>
                             <tbody id="messages-tbody"></tbody>
                         </table>
                     </div>
@@ -1006,11 +1107,77 @@ module.exports = `<!DOCTYPE html>
                 </tr>
             \`).join('') || '<tr><td colspan="6" class="empty-state">No bookings yet.</td></tr>';
 
+            // Banner greeting + conversion stats + demo toggle button
+            const hr = new Date().getHours();
+            const gWord = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
+            document.getElementById('dash-greeting').textContent = gWord + ', SmileCraft Atelier';
+            document.getElementById('banner-conv').textContent = 'Conversion: ' + (s.conversionRate ?? 0) + '%';
+            document.getElementById('banner-avg').textContent = 'Avg. Value: PKR ' + Number(s.avgTicket || 0).toLocaleString('en-PK');
+            const seedBtn = document.getElementById('seed-demo-btn');
+            const clearBtn = document.getElementById('clear-demo-btn');
+            if ((s.demoCount || 0) > 0) {
+                seedBtn.classList.add('hidden');
+                clearBtn.classList.remove('hidden');
+                clearBtn.innerHTML = '<i data-lucide="trash-2" class="ico-sm"></i> Clear ' + s.demoCount + ' Demo Clients';
+            } else {
+                seedBtn.classList.remove('hidden');
+                clearBtn.classList.add('hidden');
+            }
+
+            // Topics breakdown
+            const topics = s.queryTopics || [];
+            const maxT = Math.max(1, ...topics.map(x => x.count));
+            document.getElementById('topics-list').innerHTML = topics.length ? topics.map(t => \`
+                <div class="topic-row">
+                    <div class="topic-meta"><strong>\${safeText(t.topic)}</strong><span class="tabular">\${t.count} queries</span></div>
+                    <div class="topic-track"><div class="topic-fill" style="width:\${Math.round((t.count / maxT) * 100)}%;"></div></div>
+                </div>
+            \`).join('') : '<div class="empty-state">Click "Load 40 Demo Clients" to populate query topics.</div>';
+
+            // Upcoming follow-ups
+            const fups = s.followUpsDue || [];
+            document.getElementById('followups-list').innerHTML = fups.length ? fups.map(p => \`
+                <div class="followup-item">
+                    <div><strong>\${safeText(p.name)} <span class="badge \${safeText(p.stage || 'lead')}" style="margin-left:6px;padding:2px 7px;">\${safeText(p.stage || 'lead')}</span></strong><small>\${safeText(p.notes || 'Follow-up scheduled')} &bull; Due \${safeText(p.followUpDate)}</small></div>
+                    \${safeWa(p.phone) ? \`<a class="btn btn-outline btn-xs" target="_blank" rel="noopener" href="https://wa.me/\${safeWa(p.phone)}"><i data-lucide="message-circle" class="ico-sm"></i> Chat</a>\` : ''}
+                </div>
+            \`).join('') : '<div class="empty-state">No follow-ups scheduled yet.</div>';
+
             // Charts styled for dark luxury
             if (window._apptChart) window._apptChart.destroy();
             if (window._mixChart) window._mixChart.destroy();
+            if (window._trendChart) window._trendChart.destroy();
+            if (window._serviceChart) window._serviceChart.destroy();
             const fontColor = '#C6B9A6';
             const gridColor = 'rgba(200, 164, 100, 0.1)';
+
+            const trend = s.monthlyTrend || [];
+            window._trendChart = new Chart(document.getElementById('trendChart'), {
+                type: 'line',
+                data: {
+                    labels: trend.map(x => x.label),
+                    datasets: [{
+                        label: 'Revenue (PKR)',
+                        data: trend.map(x => x.revenue),
+                        borderColor: '#E4C992',
+                        backgroundColor: 'rgba(200, 164, 100, 0.18)',
+                        borderWidth: 2.5,
+                        tension: 0.38,
+                        fill: true,
+                        pointBackgroundColor: '#E4C992',
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: fontColor }, grid: { display: false } },
+                        y: { ticks: { color: fontColor }, grid: { color: gridColor } }
+                    }
+                }
+            });
+
             window._apptChart = new Chart(document.getElementById('apptChart'), {
                 type: 'bar',
                 data: {
@@ -1032,6 +1199,7 @@ module.exports = `<!DOCTYPE html>
                     }
                 }
             });
+
             window._mixChart = new Chart(document.getElementById('mixChart'), {
                 type: 'doughnut',
                 data: {
@@ -1049,8 +1217,52 @@ module.exports = `<!DOCTYPE html>
                     plugins: { legend: { position: 'bottom', labels: { color: fontColor, boxWidth: 10, padding: 14 } } }
                 }
             });
+
+            const svcs = s.serviceBreakdown || [];
+            window._serviceChart = new Chart(document.getElementById('serviceChart'), {
+                type: 'bar',
+                data: {
+                    labels: svcs.map(x => x.name),
+                    datasets: [{
+                        label: 'Bookings',
+                        data: svcs.map(x => x.count),
+                        backgroundColor: ['#C8A464', '#34D399', '#A5B4FC', '#E4C992', '#F87171', '#94A3B8'],
+                        borderRadius: 8
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: fontColor, precision: 0 }, grid: { color: gridColor } },
+                        y: { ticks: { color: fontColor }, grid: { display: false } }
+                    }
+                }
+            });
             if (window.lucide) lucide.createIcons();
         }
+
+        // Seed / Clear 40 demo clients
+        document.getElementById('seed-demo-btn').onclick = async () => {
+            const btn = document.getElementById('seed-demo-btn');
+            btn.disabled = true; btn.textContent = 'Loading 40 clients...';
+            try {
+                const r = await api('/api/admin/seed-demo', { method: 'POST' });
+                showToast(r?.message || 'Demo data loaded');
+                await initDash();
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i data-lucide="database" class="ico-sm"></i> Load 40 Demo Clients';
+                if (window.lucide) lucide.createIcons();
+            }
+        };
+        document.getElementById('clear-demo-btn').onclick = async () => {
+            if (!confirm('Remove all sample demo clients, bookings, and inquiries? Real data stays untouched.')) return;
+            const r = await api('/api/admin/seed-demo', { method: 'DELETE' });
+            showToast(r?.message || 'Demo data cleared');
+            await initDash();
+        };
 
         // 2 & 3. Appointments + CRM Kanban Pipeline
         async function loadAppts() {
@@ -1228,13 +1440,18 @@ module.exports = `<!DOCTYPE html>
             renderMessages();
         }
         function renderMessages() {
-            const list = msgCache.filter(m => msgFilter === 'all' || (m.status || 'unread') === msgFilter);
+            const q = (document.getElementById('msg-search')?.value || '').toLowerCase().trim();
+            const list = msgCache.filter(m => {
+                if (msgFilter !== 'all' && (m.status || 'unread') !== msgFilter) return false;
+                if (!q) return true;
+                return [m.name, m.email, m.phone, m.topic, m.message].some(v => String(v || '').toLowerCase().includes(q));
+            });
             document.getElementById('messages-tbody').innerHTML = list.map(m => {
                 const st = m.status || 'unread';
                 return \`<tr>
                     <td><strong>\${safeText(m.name)}</strong></td>
                     <td>\${safeText(m.phone)}<br><small style="color:var(--ivory-muted);">\${safeText(m.email)}</small></td>
-                    <td style="max-width:320px;white-space:pre-wrap;">\${safeText(m.message)}</td>
+                    <td style="max-width:320px;white-space:pre-wrap;">\${m.topic ? \`<span class="topic-pill">\${safeText(m.topic)}</span><br>\` : ''}\${safeText(m.message)}</td>
                     <td style="white-space:nowrap;">\${safeText(fmtDateUtc(m.createdAt))}</td>
                     <td><span class="badge \${safeText(st)}">\${safeText(st)}</span></td>
                     <td>
@@ -1252,6 +1469,7 @@ module.exports = `<!DOCTYPE html>
             }).join('') || '<tr><td colspan="6" class="empty-state">No inquiries in this view.</td></tr>';
             if (window.lucide) lucide.createIcons();
         }
+        document.getElementById('msg-search').addEventListener('input', renderMessages);
         document.querySelectorAll('#msg-filters .pill').forEach(btn => {
             btn.onclick = () => {
                 document.querySelectorAll('#msg-filters .pill').forEach(p => p.classList.remove('active'));
