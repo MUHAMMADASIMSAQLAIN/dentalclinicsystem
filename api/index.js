@@ -368,22 +368,28 @@ app.get('/api/admin/patients', requireAdmin, async (req, res) => {
 // STATIC CURATED STUDIO ASSETS
 // ==========================================
 const ASSETS_DIR = path.join(__dirname, '..', 'assets');
-const ALLOWED_ASSETS = new Set([
-    'service_consultation.jpg',
-    'service_whitening.jpg',
-    'service_root_canal.jpg',
-    'smile_showcase.jpg',
-    'dentist_asim.jpg',
-    'dentist_hamza.jpg',
-    'dentist_senior.jpg',
-    'dentist_ali.jpg'
+const ALLOWED_ASSETS = new Map([
+    ['service_consultation.jpg', 'image/jpeg'],
+    ['service_whitening.jpg', 'image/jpeg'],
+    ['service_root_canal.jpg', 'image/jpeg'],
+    ['smile_showcase.jpg', 'image/jpeg'],
+    ['dentist_asim.jpg', 'image/jpeg'],
+    ['dentist_hamza.jpg', 'image/jpeg'],
+    ['dentist_senior.jpg', 'image/jpeg'],
+    ['dentist_ali.jpg', 'image/jpeg'],
+    ['cinema_01_spotlight.jpg', 'image/jpeg'],
+    ['cinema_02_aligner.jpg', 'image/jpeg'],
+    ['cinema_03_radiance.jpg', 'image/jpeg'],
+    ['cinema_04_sanctuary.jpg', 'image/jpeg'],
+    ['hero-dental-ritual.mp4', 'video/mp4']
 ]);
 app.get('/assets/:file', (req, res) => {
     const file = String(req.params.file || '');
-    if (!ALLOWED_ASSETS.has(file)) return res.status(404).end();
+    const mime = ALLOWED_ASSETS.get(file);
+    if (!mime) return res.status(404).end();
     const filePath = path.join(ASSETS_DIR, file);
     if (!fs.existsSync(filePath)) return res.status(404).end();
-    res.set('Content-Type', 'image/jpeg');
+    res.set('Content-Type', mime);
     res.set('Cache-Control', 'public, max-age=31536000, immutable');
     res.sendFile(filePath);
 });
